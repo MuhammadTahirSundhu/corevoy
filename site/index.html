@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Corevoy: share CPU and memory between your PCs</title>
+<meta name="description" content="Corevoy lets PCs that trust each other share CPU and memory. Run tests, builds and coding agents on another PC. Free and open source, for Windows and Linux.">
+<meta name="author" content="Muhammad Tahir Sundhu">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#10141b" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="Corevoy: share CPU and memory between your PCs">
+<meta property="og:description" content="Run heavy work on a PC that has room, from your own laptop. For Windows and Linux.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://muhammadtahirsundhu.github.io/corevoy/">
+<meta property="og:image" content="https://muhammadtahirsundhu.github.io/corevoy/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Corevoy: share CPU and memory between your PCs. The app shows a PC that gives 8 GB">
+<meta property="og:site_name" content="Corevoy">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://muhammadtahirsundhu.github.io/corevoy/">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="touch.png">
+<link rel="manifest" href="site.webmanifest">
+<link rel="preload" href="fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.classList.add('js');try{const t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
+<script src="main.js" defer></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Person","@id":"https://muhammadtahirsundhu.github.io/corevoy/#owner","name":"Muhammad Tahir Sundhu","url":"https://github.com/MuhammadTahirSundhu"},{"@type":"WebSite","@id":"https://muhammadtahirsundhu.github.io/corevoy/#site","url":"https://muhammadtahirsundhu.github.io/corevoy/","name":"Corevoy","description":"Corevoy lets PCs that trust each other share CPU and memory. Run tests, builds and coding agents on another PC. Free and open source, for Windows and Linux.","inLanguage":"en","publisher":{"@id":"https://muhammadtahirsundhu.github.io/corevoy/#owner"}},{"@type":"SoftwareApplication","@id":"https://muhammadtahirsundhu.github.io/corevoy/#app","name":"Corevoy","url":"https://muhammadtahirsundhu.github.io/corevoy/","description":"Corevoy lets PCs that trust each other share CPU and memory. Run tests, builds and coding agents on another PC. Free and open source, for Windows and Linux.","applicationCategory":"DeveloperApplication","operatingSystem":"Windows 11, Ubuntu 24.04 or newer, Debian 13 or newer","softwareVersion":"0.1.5","downloadUrl":"https://muhammadtahirsundhu.github.io/corevoy/#download","image":"https://muhammadtahirsundhu.github.io/corevoy/share.jpg","screenshot":"https://muhammadtahirsundhu.github.io/corevoy/app/pick-light.webp","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"publisher":{"@id":"https://muhammadtahirsundhu.github.io/corevoy/#owner"},"featureList":["Run tests, builds, scripts and coding agents on another PC","Works with Claude Code, Codex, Cursor, Antigravity, GitHub Copilot, Gemini CLI and opencode","Windows and Linux PCs in the same group","Limits for memory, processor threads, disk and hours","Encrypted between the PCs, no account","A log of who joined, what ran and what changed"],"license":"https://www.apache.org/licenses/LICENSE-2.0","isAccessibleForFree":true,"author":{"@id":"https://muhammadtahirsundhu.github.io/corevoy/#owner"}},{"@type":"SoftwareSourceCode","@id":"https://muhammadtahirsundhu.github.io/corevoy/#code","name":"Corevoy source code","codeRepository":"https://github.com/MuhammadTahirSundhu/corevoy","license":"https://www.apache.org/licenses/LICENSE-2.0","author":{"@id":"https://muhammadtahirsundhu.github.io/corevoy/#owner"},"targetProduct":{"@id":"https://muhammadtahirsundhu.github.io/corevoy/#app"}},{"@type":"VideoObject","@id":"https://muhammadtahirsundhu.github.io/corevoy/#film","name":"Corevoy: two PCs share their power","description":"The real app on a Windows laptop and a Linux PC: connect them, set the limits, run tests, ask a coding agent, cut the connection.","thumbnailUrl":"https://muhammadtahirsundhu.github.io/corevoy/film/poster.webp","uploadDate":"2026-12-27T12:00:00+05:00","duration":"PT2M46S","contentUrl":"https://muhammadtahirsundhu.github.io/corevoy/film/corevoy.mp4","inLanguage":"en","publisher":{"@id":"https://muhammadtahirsundhu.github.io/corevoy/#owner"}}]}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+
+<svg class="defs" aria-hidden="true" width="0" height="0">
+  <symbol id="lap" viewBox="-46 -30 92 56"><rect x="-30" y="-25" width="60" height="40" rx="4"/><path d="M-41 21H41"/><path class="lit" d="M-19 -13h22M-19 -5h34M-19 3h15"/></symbol>
+  <symbol id="desk" viewBox="-46 -32 94 60"><rect x="-42" y="-27" width="58" height="38" rx="4"/><path d="M-13 11v11M-25 22H-1"/><rect x="25" y="-27" width="19" height="49" rx="3"/><path d="M31 -18h7M31 -12h7"/><path class="lit" d="M-32 -16h20M-32 -8h32M-32 0h14"/></symbol>
+  <symbol id="tower" viewBox="-46 -40 92 82"><rect x="-24" y="-36" width="48" height="70" rx="5"/><path d="M-15 -26H4M-15 -18H4M-17 34v4M17 34v4"/><path class="lit" d="M-15 1H15M-15 8H15M-15 15H15M-15 22H15"/></symbol>
+  <symbol id="ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="no" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M12 3l7.5 3v5.5c0 4.6-3.1 8-7.5 9.5-4.4-1.5-7.5-4.9-7.5-9.5V6zM9 12l2.2 2.2L15.3 10"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2.5"/></symbol>
+  <symbol id="box" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></symbol>
+  <symbol id="key" viewBox="0 0 24 24"><circle cx="8" cy="15.5" r="4"/><path d="M11 12.5L19.5 4M16 7.5l2.8 2.8"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/></symbol>
+  <symbol id="people" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 20c.4-3.8 2.8-6 6.5-6s6.1 2.2 6.5 6M16 5.3a3.5 3.5 0 0 1 0 6.4M18 14.6c2 .8 3.2 2.7 3.5 5.4"/></symbol>
+  <symbol id="term" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15H17"/></symbol>
+  <symbol id="files" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4"/></symbol>
+  <symbol id="queue" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="4.5" rx="1.5"/><rect x="3.5" y="11" width="12" height="4.5" rx="1.5"/><path d="M3.5 19.5h7"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M9 5.5v13M15 5.5v13"/></symbol>
+  <symbol id="plug" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6.5 8h11v3a5.5 5.5 0 0 1-11 0zM12 16.5V21"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.3 2"/></symbol>
+  <symbol id="agent" viewBox="0 0 24 24"><path d="M4 5.5h16v11h-8L7.5 20v-3.5H4zM9 10v2M15 10v2"/></symbol>
+  <symbol id="half" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></symbol>
+</svg>
+
+<header class="top"><div class="w">
+  <a class="logo" href="#main"><img src="icon.svg" alt="" width="34" height="34">Corevoy</a>
+  <nav id="menu" aria-label="Page">
+    <a href="#agents">Coding agents</a><a href="#try">Try it</a><a href="#features">Features</a><a href="#safe">Safety</a><a href="#questions">Questions</a><a class="only" href="#download">Download</a><a class="only code" href="https://github.com/MuhammadTahirSundhu/corevoy">GitHub</a>
+  </nav>
+  <a class="icon code" href="https://github.com/MuhammadTahirSundhu/corevoy" aria-label="Corevoy on GitHub"><svg class="mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg></a>
+  <button class="icon" id="theme" type="button" aria-label="Switch between light and dark colours"><svg class="i" aria-hidden="true"><use href="#half"/></svg></button>
+  <a class="btn go small" href="#download">Download</a>
+  <button class="icon more" id="more" type="button" aria-label="Menu" aria-expanded="false" aria-controls="menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16"/><path d="M4 16h16"/></svg></button>
+</div></header>
+
+<main id="main">
+
+<section class="hero"><div class="w">
+  <div class="say">
+    <h1>Your laptop is full. The PC next to it is doing nothing.</h1>
+    <div>
+      <p class="lead">Corevoy shares CPU and memory between your PCs. Tests, builds and coding agents like Claude Code, Codex or Cursor run on the other PC, and your laptop stays quick.</p>
+      <p class="acts"><a class="btn go" href="#download" data-cta>Get Corevoy for Windows or Linux</a><a class="btn" href="#film">Watch the film</a></p>
+      <p class="note need">Free and open source. No Corevoy account, no Corevoy cloud that keeps your code. You need a second PC with Windows 11 or Linux, on the same Wi-Fi or somewhere else.</p>
+    </div>
+  </div>
+  <div class="scene" id="scene" role="group" aria-label="Example: three PCs give room for the work of one laptop">
+    <div class="givers">
+      <button type="button" class="pc" aria-pressed="true" data-gb="12"><svg class="art" aria-hidden="true"><use href="#tower"/></svg><span><b>Studio PC</b><small data-state>Gives 12 GB</small></span><i class="bl" aria-hidden="true"></i></button>
+      <button type="button" class="pc" aria-pressed="true" data-gb="8"><svg class="art" aria-hidden="true"><use href="#desk"/></svg><span><b>Office PC</b><small data-state>Gives 8 GB</small></span><i class="bl" aria-hidden="true"></i></button>
+      <button type="button" class="pc" aria-pressed="false" data-gb="16"><svg class="art" aria-hidden="true"><use href="#desk"/></svg><span><b>Linux PC</b><small data-state>Off</small></span><i class="bl" aria-hidden="true"></i></button>
+    </div>
+    <svg class="cables" aria-hidden="true"></svg><div class="flow" aria-hidden="true"></div>
+    <div class="mine">
+      <div class="who"><svg class="art" aria-hidden="true"><use href="#lap"/></svg><span><b>Your laptop</b><small>16 GB, almost full</small></span></div>
+      <div class="mem" aria-hidden="true"><i class="bl own"></i><i class="bl more"></i></div>
+      <p class="sum" aria-live="polite"><b data-sum>20 GB</b> <span data-sumtext>for your work, on 2 PCs</span></p>
+    </div>
+  </div>
+  <p class="under"><span>Example PCs. One square is 1 GB. Press a PC to switch it on or off.</span> <button type="button" class="plain" id="still" hidden>Pause the motion</button></p>
+</div></section>
+
+<section class="film" id="film"><div class="w">
+  <div class="head"><h2>See two PCs do it</h2><p>The real app, a Windows laptop and a Linux PC, side by side. 2:46 minutes, with sound and captions.</p></div>
+  <div class="show">
+    <video id="movie" controls playsinline preload="none" width="1280" height="720" poster="film/poster.webp" aria-label="Film of Corevoy with two PCs"><source src="film/corevoy.mp4" type="video/mp4"><track kind="captions" src="film/corevoy.vtt" srclang="en" label="English"></video>
+    <ol class="parts" role="list" aria-label="Parts of the film">
+      <li><button type="button" data-at="22.8"><time>0:22</time>Connect two PCs</button></li>
+      <li><button type="button" data-at="45.2"><time>0:45</time>Set the limits</button></li>
+      <li><button type="button" data-at="62.7"><time>1:02</time>Run the tests</button></li>
+      <li><button type="button" data-at="84.4"><time>1:24</time>Ask a coding agent</button></li>
+      <li><button type="button" data-at="101.5"><time>1:41</time>Cut the connection</button></li>
+      <li><button type="button" data-at="123.9"><time>2:03</time>What stays closed</button></li>
+    </ol>
+  </div>
+  <p class="note">Recorded on one machine, the Linux PC is a virtual one. Waiting is shortened and marked in the picture. The voice is made by a computer.</p>
+</div></section>
+
+<section class="pains"><div class="w">
+  <h2>When a laptop is too small for the work</h2>
+  <ol class="rows" role="list">
+    <li><p>The tests start and the whole laptop stops.</p><i aria-hidden="true"></i><p>They run on another PC. Your editor and your call stay quick.</p></li>
+    <li><p>Three coding agents are open. The memory is gone.</p><i aria-hidden="true"></i><p>Their heavy commands go to a PC with room.</p></li>
+    <li><p>You check the price of a bigger laptop. A good desktop sleeps in the same room.</p><i aria-hidden="true"></i><p>Use the desktop, from the laptop you already have.</p></li>
+    <li><p>A remote machine means keys, addresses and copying files.</p><i aria-hidden="true"></i><p>Type a code, compare three words, start. Files move by themselves.</p></li>
+    <li><p>A colleague wants to use your PC. You want to keep control.</p><i aria-hidden="true"></i><p>You set the limit. You work, they get less. One press stops it.</p></li>
+  </ol>
+</div></section>
+
+<section class="agents" id="agents"><div class="w">
+  <div class="text">
+    <h2>Your coding agent can use your other PCs</h2>
+    <p class="lead">Coding agents on your PC find Corevoy by themselves. They see which PCs are free, and can run heavy commands like tests and builds there. With Claude Code and Codex, the whole agent can also run on the other PC. <a href="guides/coding-agents/">How it works, step by step</a></p>
+    <p>Works with Claude Code, Codex, Cursor, Antigravity, GitHub Copilot, Gemini CLI, opencode and others.</p>
+    <label class="switch"><input type="checkbox" role="switch" id="find" checked><i aria-hidden="true"></i><span><b>Coding agents</b><small id="findtext">On: they find Corevoy</small></span></label>
+    <p class="note">One switch for all of them. They still ask you first, as you have set them up. An agent that is already open may need a restart.</p>
+  </div>
+  <figure class="chat" id="chat"><figcaption>Example of a chat</figcaption><div class="log" aria-live="polite">
+    <p class="me">check my power</p>
+    <p>2 PCs give you power now.</p>
+    <p class="in">Studio PC: 8 threads and 12 GB free<br>Office PC: 4 threads and 8 GB free</p>
+    <p class="me">run the whole test suite there</p>
+    <p>It runs on Studio PC. Your laptop stays free.</p>
+    <p class="in ok">All tests passed. 2 changed files came back.</p>
+  </div></figure>
+  <div class="calc" id="calc">
+    <form>
+      <h3>How much sooner is it done?</h3>
+      <label><span>Heavy jobs of 10 minutes: <b id="jobsay">6</b></span><input type="range" id="jobs" min="2" max="12" value="6"></label>
+      <fieldset class="seg"><legend>PCs that help</legend>
+        <label><input type="radio" name="help" value="1"><span>1</span></label>
+        <label><input type="radio" name="help" value="2" checked><span>2</span></label>
+        <label><input type="radio" name="help" value="3"><span>3</span></label>
+      </fieldset>
+      <fieldset class="seg"><legend>Who has the work?</legend>
+        <label><input type="radio" name="who" value="me" checked><span>You</span></label>
+        <label><input type="radio" name="who" value="them"><span>A colleague</span></label>
+      </fieldset>
+    </form>
+    <div class="sumup">
+      <p class="eq" aria-live="polite"><span><b data-j>6</b> jobs</span> ÷ <span><b data-p>3</b> PCs</span> = <span><b data-r>2 rounds</b></span> × <span>10 min</span> = <strong data-t>20 min</strong></p>
+      <div class="lanes" aria-hidden="true"></div>
+      <p class="sooner"><strong data-x>3 times faster.</strong> <span data-say>Your laptop alone needs 60 min.</span></p>
+      <p class="note">A calculation with equal PCs, one job at a time on each. Moving the files comes on top. One single job is not split.</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="try" id="try"><div class="w">
+  <div class="head"><h2>Start something heavy and watch your laptop</h2><p>An example in your browser. Nothing runs on your PC.</p></div>
+  <div class="demo" id="demo">
+    <form class="pick">
+      <fieldset><legend>What do you want to run?</legend>
+        <label><input type="radio" name="job" value="tests" checked><span><b>Tests</b><code>npm test</code></span></label>
+        <label><input type="radio" name="job" value="build"><span><b>Build</b><code>cargo build --release</code></span></label>
+        <label><input type="radio" name="job" value="agent"><span><b>Coding agent</b><code>claude</code></span></label>
+      </fieldset>
+      <fieldset class="seg"><legend>Where does it run?</legend>
+        <label><input type="radio" name="where" value="here"><span>On my laptop</span></label>
+        <label><input type="radio" name="where" value="there" checked><span>With Corevoy</span></label>
+      </fieldset>
+      <button class="btn go" id="run" type="button">Run it</button>
+    </form>
+    <div class="stage">
+      <div class="two">
+        <div class="load" data-pc="lap"><svg class="art" aria-hidden="true"><use href="#lap"/></svg><b>Your laptop</b><small data-note>Your editor and browser</small><i class="bl cores" aria-hidden="true"></i></div>
+        <div class="load give" data-pc="far"><svg class="art" aria-hidden="true"><use href="#tower"/></svg><b>Studio PC</b><small data-note>Free</small><i class="bl cores" aria-hidden="true"></i></div>
+      </div>
+      <ol class="steps" role="list"><li>Files go over</li><li>It runs</li><li>Changes come back</li></ol>
+      <pre class="out" id="out" tabindex="0" aria-label="Output of the example">Press "Run it".</pre>
+      <p class="res" id="res" aria-live="polite">Squares show how busy each processor is.</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="feat" id="features"><div class="w">
+  <h2>Get power from a PC, or give yours</h2>
+  <div class="sides">
+    <article class="side get"><h3>When you need power</h3>
+      <figure class="shot"><img class="only-light" src="app/pick-light.webp" width="1282" height="618" loading="lazy" alt="The Corevoy window: three PCs of the group, and Studio PC gives 8 GB to this PC"><img class="only-dark" src="app/pick-dark.webp" width="1282" height="618" loading="lazy" alt="The Corevoy window: three PCs of the group, and Studio PC gives 8 GB to this PC"></figure>
+      <ul role="list">
+        <li><svg class="i" aria-hidden="true"><use href="#term"/></svg><div><b>Run anything you type</b><p>Tests, builds, scripts, coding agents or an open terminal.</p></div></li>
+        <li><svg class="i" aria-hidden="true"><use href="#queue"/></svg><div><b>The best PC is chosen for you</b><p>Or choose one yourself. If all are full, the job waits.</p></div></li>
+        <li><svg class="i" aria-hidden="true"><use href="#files"/></svg><div><b>Your folder stays the real one</b><p>Changes are joined with yours. If both changed the same lines, you choose.</p></div></li>
+      </ul>
+    </article>
+    <article class="side give"><h3>When you give power</h3>
+      <div class="lend" id="lend">
+        <label for="much">Others may use <b id="muchtext">6 of 12 threads</b></label>
+        <input type="range" id="much" min="0" max="12" value="6">
+        <i class="bl cores" aria-hidden="true"></i>
+        <label class="switch"><input type="checkbox" role="switch" id="busy"><i aria-hidden="true"></i><span><b>I am working now</b><small id="busytext">Off: others get up to your limit</small></span></label>
+      </div>
+      <ul role="list">
+        <li><svg class="i" aria-hidden="true"><use href="#pause"/></svg><div><b>Pause with one press</b><p>Let running jobs finish, or stop them.</p></div></li>
+        <li><svg class="i" aria-hidden="true"><use href="#plug"/></svg><div><b>Your rules</b><p>Hours, memory, disk, internet, and only when plugged in.</p></div></li>
+        <li><svg class="i" aria-hidden="true"><use href="#clock"/></svg><div><b>See it live</b><p>Who uses what, how much, and the output of every job.</p></div></li>
+      </ul>
+    </article>
+  </div>
+  <div class="ppl"><svg class="i" aria-hidden="true"><use href="#people"/></svg><p><b>Groups for home, work and friends.</b> Give a guest a part of your power, and remove anyone at any time.</p></div>
+</div></section>
+
+<section class="start"><div class="w">
+  <h2>From download to the first job</h2>
+  <ol class="three" role="list">
+    <li><span class="n" aria-hidden="true">1</span><h3>Install it on both PCs</h3><p>On your laptop choose “Get power”, on the second PC “Give power”. A PC that gives power sets up a separate space once.</p></li>
+    <li><span class="n" aria-hidden="true">2</span><h3>Type the code, compare three words</h3><p>One PC shows six numbers, the other types them. Same three words on both? Approve.</p></li>
+    <li><span class="n" aria-hidden="true">3</span><h3>Choose a folder and press Tests</h3><p>Or type any command. The other PC works, and you see the output on yours.</p></li>
+  </ol>
+  <div class="os" id="os">
+    <h3>Windows and Linux in the same group</h3>
+    <fieldset class="seg"><legend>My PC</legend><label><input type="radio" name="a" value="Windows" checked><span>Windows</span></label><label><input type="radio" name="a" value="Linux"><span>Linux</span></label></fieldset>
+    <fieldset class="seg"><legend>The PC that gives power</legend><label><input type="radio" name="b" value="Windows"><span>Windows</span></label><label><input type="radio" name="b" value="Linux" checked><span>Linux</span></label></fieldset>
+    <p id="ostext" aria-live="polite">Your Windows PC gets power from a Linux PC. The command runs in Linux there.</p>
+  </div>
+</div></section>
+
+<section class="safe" id="safe"><div class="w">
+  <div class="text">
+    <h2>You decide who gets in, and what they can use</h2>
+    <p class="lead">Your work goes from your PC to the other PC. No Corevoy account, and no Corevoy cloud that keeps your code.</p>
+  </div>
+  <div class="words" id="words">
+    <div><small>Your PC</small><p><span>river</span><span>candle</span><span>north</span></p></div>
+    <div><small>The other PC</small><p data-far><span>river</span><span>candle</span><span>north</span></p></div>
+    <p class="verdict" aria-live="polite"><svg class="i" aria-hidden="true"><use href="#ok"/></svg><span>The same words: it is really the PC you mean. Approve it.</span></p>
+    <button type="button" class="btn" id="fake" aria-pressed="false">What if a stranger is in between?</button>
+  </div>
+  <ul class="prot" role="list">
+    <li><svg class="i" aria-hidden="true"><use href="#lock"/></svg><b>Encrypted between the PCs</b><p>Files, commands and output are encrypted on the way.</p></li>
+    <li><svg class="i" aria-hidden="true"><use href="#shield"/></svg><b>Nobody joins without your yes</b><p>A new PC waits until its three words are compared and it is approved.</p></li>
+    <li><svg class="i" aria-hidden="true"><use href="#box"/></svg><b>A separate space for each person</b><p>Jobs of others run apart from your own files, within the limit you set.</p></li>
+    <li><svg class="i" aria-hidden="true"><use href="#key"/></svg><b>Password files stay home</b><p>Files that usually hold passwords and keys are not sent, unless you allow it for a project.</p></li>
+    <li><svg class="i" aria-hidden="true"><use href="#files"/></svg><b>Risky changes wait for you</b><p>Many deleted files, or files that start by themselves, are not taken before you look.</p></li>
+    <li><svg class="i" aria-hidden="true"><use href="#list"/></svg><b>A log you can check</b><p>Who joined, what ran, and what changed. The app can check that no entry was altered.</p></li>
+  </ul>
+  <div class="trust"><h3>Share only with people you trust</h3><p>The owner of a PC controls it, and could look at a project copied there or an AI sign-in used there. When you give power, programs of others run on your PC. Separate spaces lower that risk but cannot remove it, and no outside expert has checked Corevoy yet.</p></div>
+</div></section>
+
+<section class="faq" id="questions"><div class="w">
+  <h2>Questions people ask first</h2>
+  <div>
+    <details><summary>What is Corevoy?</summary><p>Corevoy is an app for Windows and Linux that lets PCs share processor and memory. You start a command on your laptop, it runs on another PC that has room, and the output and changed files come back. The PCs belong to you or to people you trust.</p></details>
+    <details><summary>How is it different from SSH or remote desktop?</summary><p>You stay on your own PC, in your own folder. Corevoy chooses a PC with room, moves the files both ways and keeps to the limits of its owner. <a href="guides/compare/">Compare the ways</a>.</p></details>
+    <details><summary>What does it cost?</summary><p>Nothing. Corevoy is free and open source under the <a href="https://github.com/MuhammadTahirSundhu/corevoy/blob/main/LICENSE">Apache License 2.0</a>. You may use it, change it and share it, also at work, if you keep to the licence.</p></details>
+    <details><summary>How strong must the other PC be?</summary><p>Windows 11, Ubuntu 24.04 or Debian 13, or newer, 64 bit. 16 GB of memory or more is good. With 8 GB there is little left to give, because the PC keeps a part for itself. Windows 10 is not supported in this version.</p></details>
+    <details><summary>What about Docker and databases?</summary><p>A job on the other PC can start its own Postgres (with pgvector) and Redis for your tests. It starts empty each time, or you give it a name and it keeps its data. The job cannot reach the databases or the Docker on your laptop, so commands that need those stay with you.</p></details>
+    <details><summary>Does it work when the other PC is somewhere else?</summary><p>Yes. Both of you turn on "Over the internet" in the app, and you send an invite link. The PCs connect straight to each other when their networks allow it. If not, a server passes the locked data on and cannot read it. For now this is a free public server of another organization, so it can be slower or away at times. It stays off until you agree. This part is new: it was tested in simulated networks, not yet between two real homes.</p></details>
+    <details><summary>Will my PC get slow when I give power?</summary><p>You set the most that others may use. In automatic mode they get less while you work, and more when you stop. You can pause sharing at any time.</p></details>
+    <details><summary>Can the other person see my files?</summary><p>When you give power, their jobs run in a separate space and do not get your folders. When you use power, a copy of your project is on their PC while you work, so choose people you trust. You can delete that copy from the app.</p></details>
+    <details><summary>What if the power goes off on the other PC?</summary><p>If only the connection breaks, the job keeps running there, and Corevoy connects again by itself. Your own folder is on your PC all the time. If the other PC was switched off, start the job again. Work that had not come back yet can be lost, also the work of a coding agent, so keep long jobs in smaller steps.</p></details>
+    <details><summary>Do I need an account?</summary><p>No Corevoy account. For an AI tool like Claude Code or Codex you use your own sign-in with that company.</p></details>
+    <details><summary>Do I have to change my project?</summary><p>No. Choose its folder and start. The first job on a PC takes longer, because it has to get the files and the packages first.</p></details>
+    <details><summary>Does it need administrator rights?</summary><p>To get power: not on Windows, and on Linux only to install the package. To give power, Windows or Linux asks for permission once, because a separate space has to be set up. Windows may also need a restart.</p></details>
+    <details><summary>Why does Windows warn about an unknown publisher?</summary><p>The first versions are not signed yet, so Windows may show that warning. Press "More info", then "Run anyway". Download Corevoy only from this page or from its <a href="https://github.com/MuhammadTahirSundhu/corevoy/releases">releases on GitHub</a>.</p></details>
+    <details><summary>How do I get a new version?</summary><p>Corevoy does not update itself yet. Download the new file here and install it over the old one. Your groups and settings stay.</p></details>
+    <details><summary>How do I remove it?</summary><p>Like any other app. Your own projects stay where they are, and Corevoy takes itself out of your coding agents.</p></details>
+  </div>
+</div></section>
+
+<section class="limits"><div class="w">
+  <h2>What it does not do</h2>
+  <dl>
+    <div><dt>It does not join two PCs into one faster PC</dt><dd>Each job runs on one PC. Many jobs run in more places.</dd></div>
+    <div><dt>It does not run Windows programs on the other PC</dt><dd>Shared work runs in Linux, also on a Windows PC. Node, Python and Rust fit well.</dd></div>
+    <div><dt>It does not share graphics cards yet</dt><dd>Processor and memory only, for now.</dd></div>
+    <div><dt>It does not run Docker containers there yet</dt><dd>Postgres and Redis for tests are included. Commands that need Docker stay on your PC.</dd></div>
+  </dl>
+</div></section>
+
+<section class="open" id="open"><div class="w">
+  <div><h2>Open source, and open to your ideas</h2><p>Read the code, report a problem or send a change. Every pull request is checked before it is merged. A star helps other people find Corevoy.</p></div>
+  <p class="acts"><a class="btn" href="https://github.com/MuhammadTahirSundhu/corevoy"><svg class="mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>Star it on GitHub</a><a class="btn" href="https://github.com/MuhammadTahirSundhu/corevoy/blob/main/CONTRIBUTING.md">How to contribute</a></p>
+</div></section>
+
+<section class="down" id="download"><div class="w">
+  <h2>Give your laptop some help</h2>
+  <p class="lead" id="downtext">Install it on two PCs and run one real test. That is the best way to judge it.</p>
+  <div class="gets">
+    <article data-os="windows"><h3>Windows</h3><p>Windows 11, 64 bit. Open the file and follow the steps.</p><a class="btn" data-link href="https://github.com/MuhammadTahirSundhu/corevoy/releases/download/v0.1.5/Corevoy_0.1.5_x64-setup.exe">Download for Windows</a><small class="file">Corevoy_0.1.5_x64-setup.exe</small></article>
+    <article data-os="linux"><h3>Linux</h3><p>Ubuntu 24.04 or Debian 13, or newer, 64 bit. Open the file and press Install.</p><a class="btn" data-link href="https://github.com/MuhammadTahirSundhu/corevoy/releases/download/v0.1.5/Corevoy_0.1.5_amd64.deb">Download for Linux</a><small class="file">Corevoy_0.1.5_amd64.deb</small></article>
+  </div>
+  <p class="tell" id="tell" hidden><button class="btn" type="button">Send the link to your PC</button> <span role="status">Corevoy runs on PCs, not on phones.</span></p>
+  <p class="note">A PC that gives power needs 15 GB of free disk space for the separate space and the files of others.</p>
+</div></section>
+</main>
+
+<footer><div class="w">
+  <div class="about"><p>Corevoy is free and open source under the <a href="https://github.com/MuhammadTahirSundhu/corevoy/blob/main/LICENSE">Apache License 2.0</a>.</p>
+    <p>© 2026 Muhammad Tahir Sundhu. Names of other products belong to their owners. Corevoy is not connected with them.</p></div>
+  <ul role="list" aria-label="The project"><li><a href="https://github.com/MuhammadTahirSundhu/corevoy">GitHub</a></li><li><a href="https://github.com/MuhammadTahirSundhu/corevoy/blob/main/CONTRIBUTING.md">Contribute</a></li><li><a href="https://github.com/MuhammadTahirSundhu/corevoy/discussions">Discussions</a></li><li><a href="https://github.com/MuhammadTahirSundhu/corevoy/issues">Report a problem</a></li></ul>
+  <ul role="list" aria-label="Read more"><li><a href="guides/coding-agents/">Guide: coding agents</a></li><li><a href="guides/compare/">Guide: Corevoy or SSH</a></li><li><a href="https://github.com/MuhammadTahirSundhu/corevoy/blob/main/SECURITY.md">Security</a></li><li><a href="privacy/">Privacy</a></li></ul>
+</div></footer>
+</body>
+</html>

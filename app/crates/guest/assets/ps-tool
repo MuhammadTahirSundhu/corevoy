@@ -1,0 +1,33 @@
+#!/bin/bash
+# Stands in for `claude` and `codex` until the user of this space installs them. Nothing of these
+# programs is part of the base system. The real program lies in the home folder and comes first
+# in PATH, so it is used directly from then on. The user signs in on their own.
+set -uo pipefail
+name="$(basename "$0")"
+case "$name" in
+  claude) label="Claude Code"; from="claude.ai"; real="$HOME/.local/bin/claude" ;;
+  codex) label="Codex"; from="npmjs.com"; real="$HOME/.npm-global/bin/codex" ;;
+  *) echo "unknown name" >&2; exit 127 ;;
+esac
+[ -x "$real" ] && exec "$real" "$@"
+if ! [ -t 0 ] || ! [ -t 1 ]; then
+  echo "$label is not installed in this space yet. Open a terminal in this space and type: $name" >&2
+  exit 127
+fi
+echo "$label is not installed in this space yet."
+echo "It can be installed now with its official installer from $from, only for you and only in this space."
+read -r -p "Install it now? [y/N] " answer || exit 127
+case "$answer" in y|Y|yes|Yes) ;; *) echo "Nothing was installed."; exit 127 ;; esac
+install_claude() {
+  local script code
+  script="$(mktemp)" && curl -fsSL --proto '=https' --retry 3 -o "$script" https://claude.ai/install.sh && bash "$script"
+  code=$?
+  rm -f "$script"
+  return $code
+}
+install_codex() { npm install -g --prefix "$HOME/.npm-global" --no-fund --no-audit @openai/codex; }
+if ! "install_$name" || ! [ -x "$real" ]; then
+  echo "$label could not be installed. Check that this space may use the internet and has free disk space, then try again." >&2
+  exit 1
+fi
+exec "$real" "$@"

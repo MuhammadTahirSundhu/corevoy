@@ -1,0 +1,12 @@
+{
+  "bundle": {
+    "resources": {
+      "../target/ship/corevoy-service.exe": "corevoy-service.exe",
+      "../target/ship/voy.exe": "voy.exe",
+      "../../LICENSE": "LICENSE.txt",
+      "../../NOTICE": "NOTICE.txt",
+      "../../THIRD-PARTY-LICENSES.txt": "THIRD-PARTY-LICENSES.txt"
+    },
+    "windows": { "nsis": { "installerHooks": "installer/hooks.nsh" } }
+  }
+}

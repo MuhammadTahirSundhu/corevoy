@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run Claude Code, Codex or Cursor work on another PC</title>
+<meta name="description" content="How to let a coding agent run tests and builds on a second PC, so your laptop stays quick. Two ways, the steps, the commands, and when it does not help.">
+<meta name="author" content="Muhammad Tahir Sundhu">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="Run Claude Code, Codex or Cursor work on another PC">
+<meta property="og:description" content="How to let a coding agent run tests and builds on a second PC, so your laptop stays quick. Two ways, the steps, the commands, and when it does not help.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://muhammadtahirsundhu.github.io/corevoy/guides/coding-agents/">
+<meta property="og:image" content="https://muhammadtahirsundhu.github.io/corevoy/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Corevoy: share CPU and memory between your PCs. The app shows a PC that gives 8 GB">
+<meta property="og:site_name" content="Corevoy">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://muhammadtahirsundhu.github.io/corevoy/guides/coding-agents/">
+<link rel="icon" href="../../icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../touch.png">
+<link rel="preload" href="../../fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../../style.css">
+<script>document.documentElement.classList.add('js');try{const t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Person","@id":"https://muhammadtahirsundhu.github.io/corevoy/#owner","name":"Muhammad Tahir Sundhu","url":"https://github.com/MuhammadTahirSundhu"},{"@type":"TechArticle","@id":"https://muhammadtahirsundhu.github.io/corevoy/guides/coding-agents/#page","headline":"Run Claude Code, Codex or Cursor work on another PC","description":"How to let a coding agent run tests and builds on a second PC, so your laptop stays quick. Two ways, the steps, the commands, and when it does not help.","url":"https://muhammadtahirsundhu.github.io/corevoy/guides/coding-agents/","datePublished":"2026-12-27T18:00:00+05:00","dateModified":"2026-12-29T12:00:00+05:00","inLanguage":"en","image":"https://muhammadtahirsundhu.github.io/corevoy/share.jpg","author":{"@id":"https://muhammadtahirsundhu.github.io/corevoy/#owner"},"publisher":{"@id":"https://muhammadtahirsundhu.github.io/corevoy/#owner"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Corevoy","item":"https://muhammadtahirsundhu.github.io/corevoy/"},{"@type":"ListItem","position":2,"name":"Coding agents on another PC","item":"https://muhammadtahirsundhu.github.io/corevoy/guides/coding-agents/"}]}]}</script>
+</head>
+<body class="text">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top"><div class="w">
+  <a class="logo" href="../../"><img src="../../icon.svg" alt="" width="34" height="34">Corevoy</a>
+  <a class="icon code" href="https://github.com/MuhammadTahirSundhu/corevoy" aria-label="Corevoy on GitHub"><svg class="mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg></a>
+  <a class="btn go small" href="../../#download">Download</a>
+</div></header>
+<main id="main"><article class="w">
+<h1>Let your coding agent work on another PC</h1>
+<p class="note">Updated <time datetime="2026-12-29">29 December 2026</time> by Muhammad Tahir Sundhu.</p>
+<p class="lead">A coding agent itself needs little power. The tests, builds and checks it starts need a lot. With Corevoy, Claude Code, Codex or Cursor stays on your laptop and sends those heavy commands to a second PC. The output and the changed files come back to your folder.</p>
+<h2>Two ways to do it</h2>
+<table><thead><tr><th scope="col">Way</th><th scope="col">What runs on the other PC</th><th scope="col">Good for</th></tr></thead><tbody>
+<tr><th scope="row">The agent stays on your laptop</th><td>Only the heavy commands, like tests and builds</td><td>Everyday work. Your sign-in stays on your laptop</td></tr>
+<tr><th scope="row">The whole agent runs there</th><td>The agent and everything it starts</td><td>Several agents at once. Works with Claude Code and Codex. You sign in to the agent there</td></tr>
+</tbody></table>
+<h2>What you need</h2>
+<ul><li>Your laptop, and one more PC with Windows 11, Ubuntu 24.04, Debian 13 or newer</li><li>Both on the same Wi-Fi, or both with "Over the internet" turned on in Corevoy</li><li>A coding agent: Claude Code, Codex, Cursor, Antigravity, GitHub Copilot, Gemini CLI, opencode or another one that can run commands</li></ul>
+<h2>The steps</h2>
+<ol><li>Install Corevoy on both PCs. On the second PC choose “Give power”, on your laptop “Get power”.</li><li>Type the six numbers from one PC on the other, compare the three words on both screens, and approve.</li><li>On your laptop, open Settings and look at “Coding agents”. When it is on, the agents on your PC find Corevoy by themselves.</li><li>Start your agent again if it was already open.</li><li>Ask in plain words: “check my power”, then “run the whole test suite there”.</li></ol>
+<p>In <a href="../../#film">our film</a> Claude Code does this with a small shop project: 14 tests run on a Linux PC (a virtual one, on the same machine), and the test report comes back to the Windows laptop.</p>
+<details><summary>Read the words of the film</summary><p><b>The idea.</b> Your laptop is at its limit. And right next to it, there's a PC doing almost nothing. This is Corevoy. It lets your laptop, and your coding agent, use the power of another PC. What you'll see now is the real app. On the left, Ali's laptop, with Windows. On the right, Sara's PC, with Linux.</p><p><b>Connect two PCs.</b> When you open it, it asks you one question. Ali needs power. Sara gives it. Sara's group is ready, so she invites Ali. On the same Wi-Fi you can type six numbers. Here, we use the link. Now both of them see the same three words. They match, so Sara lets the laptop in. That's it. No account, and nothing to change in your router.</p><p><b>Set the limits.</b> Ali can now see how much power is free on Sara's PC. And Sara stays in control. She decides how much memory she shares, how many threads, and at which hours. On automatic, the app takes power back by itself when she needs her PC.</p><p><b>Run the tests.</b> Now some real work. These are the tests of a small shop. Ali writes voy run in front of the command, and it runs on Sara's PC. Sara can see who is using her PC, and for what. All fourteen tests passed. And the test report is back in Ali's folder, as if it had run right here. The next time, only the files that changed are sent.</p><p><b>Ask a coding agent.</b> Your coding agent can do this too. Claude Code, Codex, Cursor, and many others. Ali just asks Claude, in plain words. Claude finds Sara's PC by itself, and runs the tests there.</p><p><b>Cut the connection.</b> But what if the Wi-Fi drops? Let's cut the connection, in the middle of a job. The job simply keeps running on Sara's PC. And when the connection is back, every line is there. Nothing is lost. And if Sara wants her PC back? One click, and the job ends. Everything that happened is in the history.</p><p><b>What stays closed.</b> So, is it safe? Everything between the two PCs is encrypted. And the work runs in its own closed space. It can't see Sara's files. But be aware: the owner of a PC could look at the files you send there. So connect with people you trust.</p><p><b>The time you save.</b> How much time can it save? Say you have six jobs, ten minutes each. One PC needs an hour. Three equal PCs need twenty minutes. One single job isn't split up. But it can run on the stronger PC, and your laptop stays free for you. Let your PCs help each other.</p></details>
+<h2>Use a second PC for builds, without an agent</h2>
+<p>To use a second PC for builds, install Corevoy on both PCs, connect them, and put <code>voy run --</code> in front of your build command. The build runs in Linux on the other PC, and the output and changed files come back to your folder.</p>
+<pre tabindex="0" role="region" aria-label="Commands"><code>voy pcs
+voy run -- npm test
+voy run --on "Studio PC" -- cargo build --release</code></pre>
+<p>The first line shows the PCs and what is free. The second takes the best PC. The third takes the one you name.</p>
+<h2>When it does not help</h2>
+<ul><li><b>Short commands.</b> Moving the files costs more time than you win.</li><li><b>Work that needs Docker, or the data in your own database.</b> The other PC cannot reach them. An empty Postgres or Redis for tests can start there with the job.</li><li><b>Work for a graphics card.</b> Corevoy shares processor and memory only.</li><li><b>Windows programs.</b> Shared work runs in Linux, also on a Windows PC.</li></ul>
+<h2>Is Corevoy safe?</h2>
+<p>Corevoy is made for PCs of people who trust each other. Files, commands and output are encrypted between the PCs, a new PC must be approved, and jobs run in a separate space. This lowers the risk but cannot remove it: the owner of the other PC could look at a project copied there. No outside company has checked Corevoy yet.</p>
+<p>Not sure if you need it? <a href="../../guides/compare/">Compare Corevoy with SSH, remote desktop and a cloud machine</a>.</p>
+<p class="acts"><a class="btn go" href="../../#download">Get Corevoy for Windows or Linux</a><a class="btn" href="../../#film">Watch the film</a></p>
+</article></main>
+<footer><div class="w">
+  <div class="about"><p>Corevoy is free and open source under the <a href="https://github.com/MuhammadTahirSundhu/corevoy/blob/main/LICENSE">Apache License 2.0</a>.</p>
+    <p>© 2026 Muhammad Tahir Sundhu. Names of other products belong to their owners. Corevoy is not connected with them.</p></div>
+  <ul role="list" aria-label="The project"><li><a href="https://github.com/MuhammadTahirSundhu/corevoy">GitHub</a></li><li><a href="https://github.com/MuhammadTahirSundhu/corevoy/blob/main/CONTRIBUTING.md">Contribute</a></li><li><a href="https://github.com/MuhammadTahirSundhu/corevoy/discussions">Discussions</a></li><li><a href="https://github.com/MuhammadTahirSundhu/corevoy/issues">Report a problem</a></li></ul>
+  <ul role="list" aria-label="Read more"><li><a href="../../guides/coding-agents/">Guide: coding agents</a></li><li><a href="../../guides/compare/">Guide: Corevoy or SSH</a></li><li><a href="https://github.com/MuhammadTahirSundhu/corevoy/blob/main/SECURITY.md">Security</a></li><li><a href="../../privacy/">Privacy</a></li></ul>
+</div></footer>
+</body>
+</html>

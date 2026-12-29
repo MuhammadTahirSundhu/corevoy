@@ -1,0 +1,4 @@
+#!/bin/sh
+set -e
+# A PC that already gives power gets the new helper too. Running jobs go on.
+if [ "$1" = configure ]; then /usr/lib/corevoy/ps-guest host-update || true; fi

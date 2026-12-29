@@ -1,0 +1,47 @@
+name: Bug
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. This page is public: please remove names, addresses, folder names, invite codes and anything secret.
+        A security problem? Please use the private report instead (tab "Security").
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: The exact text of a message helps most.
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see it again
+      placeholder: |
+        1. ...
+        2. ...
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Version of Corevoy
+      description: Shown by "voy --version".
+    validations: { required: true }
+  - type: input
+    id: systems
+    attributes:
+      label: System of both PCs
+      placeholder: laptop Windows 11, other PC Ubuntu 24.04
+    validations: { required: true }
+  - type: dropdown
+    id: network
+    attributes:
+      label: Where are the PCs?
+      options: [Same network, Different networks, It is about one PC only, I do not know]
+    validations: { required: true }
+  - type: textarea
+    id: output
+    attributes:
+      label: Output of "voy status" and "voy pcs"
+      description: Only if it is about connections or jobs. Remove names first.
+      render: text

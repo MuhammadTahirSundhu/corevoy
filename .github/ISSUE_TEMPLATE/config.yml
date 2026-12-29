@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or help with setup
+    url: https://github.com/MuhammadTahirSundhu/corevoy/discussions
+    about: Please ask in the discussions, so others find the answer too.
+  - name: Security problem
+    url: https://github.com/MuhammadTahirSundhu/corevoy/security/advisories/new
+    about: Please report it in private, never in a public issue.

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "What the page may ask for: calls to the background program and three small helpers",
+  "windows": ["main"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten", "allow-call", "allow-line-open", "allow-take-link", "allow-pick-folder", "allow-open-installed-apps"]
+}

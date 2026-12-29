@@ -1,0 +1,33 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Corevoy",
+  "mainBinaryName": "corevoy",
+  "identifier": "com.corevoy.desktop",
+  "build": {
+    "frontendDist": "../ui/dist",
+    "beforeBuildCommand": { "script": "npm run build", "cwd": "../ui" },
+    "removeUnusedCommands": true
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [],
+    "security": {
+      "capabilities": ["main"],
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "dangerousDisableAssetCspModification": ["style-src"]
+    }
+  },
+  "plugins": { "deep-link": { "desktop": { "schemes": ["corevoy"] } } },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Muhammad Tahir Sundhu",
+    "copyright": "Copyright (c) 2026 Muhammad Tahir Sundhu",
+    "license": "Apache-2.0",
+    "homepage": "https://muhammadtahirsundhu.github.io/corevoy/",
+    "category": "DeveloperTool",
+    "shortDescription": "PCs that trust each other lend each other computing power",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
+    "windows": { "nsis": { "installMode": "currentUser" } }
+  }
+}

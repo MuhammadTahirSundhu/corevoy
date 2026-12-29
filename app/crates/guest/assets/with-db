@@ -1,0 +1,77 @@
+#!/bin/bash
+# Starts a database only for one command and stops it afterwards:
+#   with-db postgres redis -- npm test
+#   with-db --keep shop postgres -- npm run dev      (the data stays for the next time)
+# The command finds it through DATABASE_URL, PG... and REDIS_URL. Only programs in this space can reach it.
+set -uo pipefail
+no() { echo "with-db: $1" >&2; exit "${2:-2}"; }
+how='use it like this: with-db postgres redis -- npm test'
+keep='' pg='' redis=''
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --) shift; break ;;
+    --keep) keep=${2:-}; [[ "$keep" =~ ^[A-Za-z0-9_-]{1,40}$ ]] || no "after --keep comes a short name (letters, digits, - and _)"; shift 2 ;;
+    postgres|postgresql|pg) pg=1; shift ;;
+    redis) redis=1; shift ;;
+    *) no "\"$1\" is not known; $how" ;;
+  esac
+done
+[ $# -gt 0 ] && [ -n "$pg$redis" ] || no "$how"
+
+work=$(mktemp -d /tmp/with-db.XXXXXX) || no "no temporary folder" 1
+bin=$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | tail -n 1)
+data=$work code=1 pgdata='' redispid=''
+stop() {
+  trap - EXIT
+  [ -n "$pgdata" ] && "$bin/pg_ctl" -D "$pgdata" -m fast -w -t 20 stop >/dev/null 2>&1
+  [ -n "$redispid" ] && kill "$redispid" 2>/dev/null && wait "$redispid" 2>/dev/null
+  rm -rf "$work"
+  exit "$code"
+}
+trap stop EXIT
+trap 'code=143; exit' TERM HUP
+trap 'code=130; exit' INT
+if [ -n "$keep" ]; then
+  data=$HOME/.local/share/with-db/$keep
+  mkdir -p "$data" || no "no folder for the data" 1
+  exec 8>"$data/lock"
+  flock -n 8 || no "the kept database \"$keep\" is in use by another job; take another name, or none for an empty one" 1
+fi
+# Another job in this space may have its own database at the usual place.
+free() { local p=$1; while (exec 3<>"/dev/tcp/127.0.0.1/$p") 2>/dev/null; do p=$((p + 1)); done; echo "$p"; }
+exec 9>/tmp/.with-db.lock
+flock -w 60 9 || no "another database is still starting" 1
+
+if [ -n "$pg" ]; then
+  user=${POSTGRES_USER:-postgres} name=${POSTGRES_DB:-app}
+  d=$data/postgres
+  safe=''
+  if [ ! -f "$d/PG_VERSION" ]; then
+    rm -rf "$d"
+    "$bin/initdb" -D "$d" -U "$user" --auth=trust -E UTF8 --locale=C.UTF-8 --no-sync >"$work/log" 2>&1 8>&- 9>&- || { tail -n 20 "$work/log" >&2; no "Postgres could not be prepared" 1; }
+  fi
+  # Data that is thrown away need not be safe against a power cut: that makes tests faster.
+  [ -n "$keep" ] || safe='-c fsync=off -c synchronous_commit=off -c full_page_writes=off'
+  port=$(free 5432)
+  rm -f "$d/postmaster.pid"
+  "$bin/pg_ctl" -D "$d" -w -t 60 -l "$work/log" -o "-p $port -c listen_addresses=127.0.0.1 -c unix_socket_directories=$work $safe" start >/dev/null 2>&1 8>&- 9>&- || { tail -n 20 "$work/log" >&2; no "Postgres did not start" 1; }
+  pgdata=$d
+  if [ "$("$bin/psql" -h 127.0.0.1 -p "$port" -U "$user" -d template1 -Atc "select 1 from pg_database where datname = '${name//\'/\'\'}'" 2>/dev/null)" != 1 ]; then
+    "$bin/createdb" -h 127.0.0.1 -p "$port" -U "$user" "$name" || no "the database could not be made" 1
+  fi
+  export PGHOST=127.0.0.1 PGPORT=$port PGUSER=$user PGPASSWORD=${POSTGRES_PASSWORD:-postgres} PGDATABASE=$name
+  export DATABASE_URL=${DATABASE_URL:-postgresql://$user:$PGPASSWORD@127.0.0.1:$port/$name}
+fi
+if [ -n "$redis" ]; then
+  port=$(free 6379)
+  d=$work; save=''
+  if [ -n "$keep" ]; then d=$data/redis; save='60 1'; mkdir -p "$d"; fi
+  redis-server --bind 127.0.0.1 --port "$port" --dir "$d" --save "$save" --appendonly no --daemonize no >"$work/redis.log" 2>&1 8>&- 9>&- &
+  redispid=$!
+  for _ in $(seq 100); do redis-cli -p "$port" ping 2>/dev/null | grep -q PONG && break; kill -0 "$redispid" 2>/dev/null || break; sleep 0.1; done
+  redis-cli -p "$port" ping 2>/dev/null | grep -q PONG || { tail -n 20 "$work/redis.log" >&2; no "Redis did not start" 1; }
+  export REDIS_HOST=127.0.0.1 REDIS_PORT=$port REDIS_URL=${REDIS_URL:-redis://127.0.0.1:$port}
+fi
+exec 9>&-
+"$@" 8>&-
+code=$?

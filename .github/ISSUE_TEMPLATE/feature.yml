@@ -1,0 +1,22 @@
+name: Idea or change
+description: Something new, or something that should work in another way
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Which problem do you have today?
+      description: The problem matters more than the solution.
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes:
+      label: What should happen instead?
+    validations: { required: true }
+  - type: dropdown
+    id: help
+    attributes:
+      label: Do you want to work on it yourself?
+      description: Please wait for an answer here before you start on a big change.
+      options: ["Yes", "Yes, with some help", "No"]
+    validations: { required: true }

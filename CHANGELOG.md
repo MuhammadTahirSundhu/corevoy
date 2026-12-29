@@ -1,0 +1,47 @@
+# Changelog
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/). Before 1.0, versions can still change how PCs talk to each other. If they do, it is written here.
+
+## [Unreleased]
+
+## [0.1.5] - 2026-12-29
+
+First public version. It works the same as the private version 0.1.4.
+
+### Added
+- The source code is open, under the Apache License 2.0.
+- Documents for contributors and users: contributing, security, governance, support, roadmap.
+
+### Changed
+- New owner name in the app, the installer and the website.
+- The website moved to GitHub Pages.
+
+### Known limits
+- The programs are not code-signed.
+- A long job between two separate real PCs with a sleeping laptop, and connections between two real homes, were not tested yet.
+- See [Known-risks.md](Known-risks.md).
+
+## Earlier private versions
+
+These versions were not published.
+
+### 0.1.4 - 2026-12-28
+- One agreement per PC before the first project or sign-in goes there.
+- Postgres (with pgvector) and Redis for tests, empty each time or kept under a name.
+- Packages stay in the space between jobs.
+- A web page of a program on the other PC opens on `localhost`.
+- "Over the internet" shows the delay, and why it is off.
+- Receipts for jobs, and "Go on" for an ended AI agent.
+- The private Ubuntu updates itself. The setup checks for 15 GB of free disk space.
+
+### 0.1.3 - 2026-12-27
+- App for Linux.
+- PCs in different networks.
+- Coding agents on the PC can use the other PCs.
+- Charts.
+
+### 0.1.0 to 0.1.2 - 2026-12-26
+- First versions for Windows: pairing, groups, jobs in a private Ubuntu, files with versions and review, limits for sharing, log, window and command line.
+
+[Unreleased]: https://github.com/MuhammadTahirSundhu/corevoy/compare/v0.1.5...dev
+[0.1.5]: https://github.com/MuhammadTahirSundhu/corevoy/releases/tag/v0.1.5

@@ -1,0 +1,29 @@
+#!/bin/sh
+set -e
+# Removing deletes the closed spaces of other people with everything in them. Our own copy of the helper is still there
+# for it. "apt purge" comes here again, and then there is nothing left to do.
+if [ "$1" = remove ] || [ "$1" = purge ]; then
+  if [ -x /opt/corevoy/ps-guest ]; then
+    /opt/corevoy/ps-guest host-remove || echo "Corevoy: some private spaces could not be deleted. Restart the PC, then run: sudo /opt/corevoy/ps-guest host-remove" >&2
+  elif ! grep -q ' /var/lib/corevoy' /proc/mounts; then
+    # A setup that was cut off before the helper was there.
+    rm -rf --one-file-system /opt/corevoy /var/lib/corevoy /var/lib/corevoy-build
+  fi
+  # The door leaves its file behind. Without it the app sees at once that giving power is not set up.
+  rm -f /run/corevoy-door.sock
+  # What the app keeps for each person. Removing deletes the copies that only save time; purge also the groups, the
+  # keys, the history and the older file versions. Runs as that person, so a link in the folder cannot lead root away.
+  getent passwd | while IFS=: read -r user _ uid _ _ home _; do
+    [ "$uid" -ge 1000 ] && [ -d "$home" ] || continue
+    d="$home/.local/share"
+    set -- "$1" "$home/.config/autostart/corevoy-service.desktop"
+    if [ "$1" = purge ]; then
+      set -- "$@" "$d/corevoy" "$d/com.corevoy.desktop" "$home/.config/com.corevoy.desktop" "$home/.cache/com.corevoy.desktop"
+    else
+      set -- "$@" "$d/corevoy/main/blobs" "$d/corevoy/main/parts" "$d/corevoy/main/download"
+    fi
+    what="$1"; shift
+    timeout 120 runuser -u "$user" -- rm -rf -- "$@" </dev/null || echo "Corevoy: some files of $user could not be deleted" >&2
+    set -- "$what"
+  done
+fi

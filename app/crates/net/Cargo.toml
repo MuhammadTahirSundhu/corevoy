@@ -1,0 +1,31 @@
+[package]
+name = "ps-net"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+[lints]
+workspace = true
+[dependencies]
+ps-core.workspace = true
+serde.workspace = true
+async-trait.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+futures.workspace = true
+tracing.workspace = true
+blake3.workspace = true
+ed25519-dalek.workspace = true
+rand.workspace = true
+hex.workspace = true
+postcard.workspace = true
+data-encoding = "2"
+spake2 = "0.4"
+# No "portmapper": we never ask the router to open a port.
+iroh = { version = "1.7", default-features = false, features = ["metrics", "tls-ring-ml-kem"] }
+# Directly, not through iroh: only so can we say on which network cards it speaks.
+swarm-discovery = "0.6.6"
+netdev = { version = "0.48", default-features = false }
+[dev-dependencies]
+tracing-subscriber.workspace = true

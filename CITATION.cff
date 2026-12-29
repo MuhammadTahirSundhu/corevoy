@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you write about Corevoy or use it in research, please cite it like this."
+type: software
+title: Corevoy
+abstract: "Share spare processor power and memory between PCs you trust. Your coding agent can use them too."
+authors:
+  - given-names: Muhammad Tahir
+    family-names: Sundhu
+repository-code: "https://github.com/MuhammadTahirSundhu/corevoy"
+url: "https://muhammadtahirsundhu.github.io/corevoy/"
+license: Apache-2.0

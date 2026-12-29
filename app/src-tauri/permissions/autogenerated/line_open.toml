@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-line-open"
+description = "Enables the line_open command without any pre-configured scope."
+commands.allow = ["line_open"]
+
+[[permission]]
+identifier = "deny-line-open"
+description = "Denies the line_open command without any pre-configured scope."
+commands.deny = ["line_open"]

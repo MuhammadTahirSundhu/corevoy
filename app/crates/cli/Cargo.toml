@@ -1,0 +1,29 @@
+[package]
+name = "ps-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+[lints]
+workspace = true
+[lib]
+name = "ps_cli"
+path = "src/lib.rs"
+[[bin]]
+name = "voy"
+path = "src/main.rs"
+[dependencies]
+ps-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+toml_edit = "0.25"
+clap = { version = "4", features = ["derive", "env"] }
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["termios"] }
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.101", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Threading", "Win32_System_Pipes", "Win32_System_Console", "Win32_System_Registry"] }
+[dev-dependencies]
+tempfile.workspace = true
+portable-pty = "0.9"

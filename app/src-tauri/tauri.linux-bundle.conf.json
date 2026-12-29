@@ -1,0 +1,24 @@
+{
+  "build": { "beforeBuildCommand": null },
+  "bundle": {
+    "targets": ["deb"],
+    "linux": {
+      "deb": {
+        "section": "utils",
+        "depends": ["libc6 (>= 2.39)", "pkexec | policykit-1"],
+        "files": {
+          "/usr/bin/voy": "../target/ship/voy",
+          "/usr/bin/corevoy-service": "../target/ship/corevoy-service",
+          "/usr/lib/corevoy/ps-guest": "../target/ship/ps-guest",
+          "/usr/share/doc/corevoy/copyright": "../../LICENSE",
+          "/usr/share/doc/corevoy/NOTICE": "../../NOTICE",
+          "/usr/share/doc/corevoy/THIRD-PARTY-LICENSES.txt": "../../THIRD-PARTY-LICENSES.txt",
+          "/usr/share/polkit-1/actions/com.corevoy.desktop.policy": "linux/com.corevoy.desktop.policy"
+        },
+        "postInstallScript": "linux/postinst",
+        "preRemoveScript": "linux/prerm",
+        "postRemoveScript": "linux/postrm"
+      }
+    }
+  }
+}

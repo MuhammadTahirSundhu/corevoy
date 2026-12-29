@@ -1,0 +1,36 @@
+#!/bin/sh
+set -e
+# Updating or removing: the window and the service of each person end first. The window goes before the service, so
+# that it does not start the service again. The service needs a few seconds to save; after 10 it is ended by force.
+stop() { # name, signal; true = one was there
+  found=1
+  for p in /proc/[0-9]*; do
+    case "$(readlink "$p/exe" 2>/dev/null)" in "/usr/bin/$1"|"/usr/bin/$1 (deleted)") kill "-$2" "${p#/proc/}" 2>/dev/null || true; found=0 ;; esac
+  done
+  return $found
+}
+if [ "$1" = remove ] || [ "$1" = upgrade ]; then
+  stop corevoy TERM || true
+  if stop corevoy-service TERM; then
+    n=0
+    while stop corevoy-service 0; do
+      n=$((n + 1)); if [ $n -gt 20 ]; then stop corevoy-service KILL || true; break; fi
+      sleep 0.5
+    done
+  fi
+fi
+
+# Removing (not updating): nobody can use this PC any more.
+if [ "$1" = remove ] && [ -e /etc/systemd/system/corevoy-door.socket ]; then
+  systemctl disable --now corevoy-door.socket || true
+  systemctl stop 'corevoy-door@*' 'corevoy-job-*' corevoy.slice || true
+fi
+
+# Coding agents of each person must not look for a program that is gone. Runs as that person, not as root.
+if [ "$1" = remove ]; then
+  getent passwd | while IFS=: read -r user _ uid _ _ home _; do
+    if [ "$uid" -ge 1000 ] && [ -d "$home/.local/share/corevoy" ]; then
+      timeout 20 runuser -u "$user" -- env -i HOME="$home" PATH=/usr/bin:/bin /usr/bin/voy agents clean >/dev/null 2>&1 </dev/null || true
+    fi
+  done
+fi
