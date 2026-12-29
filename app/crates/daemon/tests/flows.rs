@@ -1,6 +1,8 @@
 //! End-to-end flows. Every test starts its own background programs as real processes with their
 //! own folders and talks to them only through the named pipe. Jobs run in `FakeSpaces`: as local
 //! programs, so walls and limits inside the private Ubuntu are NOT tested here.
+//! The jobs use Windows commands (`ping -n`, `cmd`, PowerShell), so these tests run only on Windows.
+#![cfg(windows)]
 #![allow(clippy::unwrap_used)]
 use ps_core::{
     api::Relay,

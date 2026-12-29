@@ -6,7 +6,7 @@ These are ideas, not promises. There are no dates. None of them is in version 0.
 
 - A long job between two separate real PCs, while the laptop sleeps.
 - Two real homes, a phone hotspot, a VPN, IPv6.
-- The Linux app on a real PC.
+- The Linux app on a real PC, and the tests of the whole service (`flows`) on Linux. Their jobs use Windows commands now.
 - An outside security check, and signed programs.
 
 Reports about these are a great help, also when everything works. Please use the [discussions](https://github.com/MuhammadTahirSundhu/corevoy/discussions).

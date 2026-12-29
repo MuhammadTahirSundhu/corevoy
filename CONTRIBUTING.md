@@ -76,7 +76,7 @@ Please run what fits your change, and write in the pull request what you ran. Ne
 Good to know:
 
 - `flows` runs jobs as normal local programs in test spaces. It does **not** test the walls between a job and the PC.
-- Some tests are only for Windows (`crates/cli/tests/cli.rs`, `crates/box/tests`).
+- Some tests are only for Windows (`flows`, `crates/cli/tests/cli.rs`, `crates/box/tests`). Making `flows` run on Linux too would be a great help.
 - On Windows, test services can add firewall rules. `scripts/clean-firewall.ps1` removes only the rules of test copies. It asks for administrator permission once.
 - `flows` has a long test with random accidents: `COREVOY_ROUNDS=200 cargo test -p ps-daemon --features fake --test flows -- --ignored --nocapture endurance`
 
