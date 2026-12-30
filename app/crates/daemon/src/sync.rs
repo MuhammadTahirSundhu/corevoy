@@ -309,6 +309,8 @@ pub async fn offline(app: &Arc<App>, peer: &PeerId) -> Result<()> {
             if x.online {
                 (x.online, x.lost_since, x.metrics, x.offer, x.rec.last_seen) = (false, Some(steady), None, Offer::default(), Some(now));
                 x.jobs.clear();
+                // It may have started again and forgotten that jobs wait for it.
+                (x.told, x.turn) = (None, None);
                 s.dirty = true;
                 s.save_peer(&p)?;
             }

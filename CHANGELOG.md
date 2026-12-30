@@ -4,6 +4,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-31
+
+### Changed
+- Several people on one PC: somebody new does not wait until all jobs of the first person are finished. Processor time is divided by the "Fair" setting, and free memory goes in turns. Alone on a PC you still get everything that is lent.
+- A waiting job says whose turn is next, not only "All PCs are busy".
+- For this the PC that gives power needs 0.1.7. PCs that only use it should have it too: an older one gets its processor part, but is not in the queue for memory.
+
+### Fixed
+- With several PCs in a group, a waiting job could show the reason of a PC that never lends instead of the one that is only paused or in use.
+
 ## [0.1.6] - 2026-12-31
 
 ### Fixed

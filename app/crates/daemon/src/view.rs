@@ -121,7 +121,7 @@ impl State {
     fn pcs(&self) -> Vec<PcView> {
         let used = self.book.used();
         let why = match () {
-            () if !self.meta.lend => Some("This PC is not sharing".to_string()),
+            () if !self.meta.lend => Some(crate::state::NOT_LENDING.to_string()),
             () if self.meta.paused => Some("Sharing is paused".into()),
             () if !self.spaces_ready => Some("This PC is getting ready".into()),
             () => self.why_not.clone(),

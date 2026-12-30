@@ -4,7 +4,7 @@ use crate::{app::App, records::LiveJob, state::*};
 use ps_core::{
     api::Frames,
     audit::Kind,
-    peer::{Offer, StreamFrame},
+    peer::{Offer, PeerReply, PeerRequest, StreamFrame},
     policy::{best_pc, default_need, fits},
     types::*,
 };
@@ -22,12 +22,14 @@ const OWNER_AGAIN: Duration = Duration::from_secs(6);
 /// How long a "no" may be tried again; `None` = it will not change by itself.
 pub fn try_again(e: &PsError) -> Option<Duration> {
     match e {
-        PsError::NoRoom(m) if m == BUSY => Some(TRY_AGAIN),
+        PsError::NoRoom(m) if m.starts_with(BUSY) => Some(TRY_AGAIN),
         PsError::NotReachable(m) if m.contains(": The owner is using") || m.contains(": The owner was using") => Some(OWNER_AGAIN),
         _ => None,
     }
 }
 const RENDER_TRIES: u8 = 2;
+/// Seconds after which a PC is told again that jobs wait for it. It forgets them after 15.
+const TELL_AGAIN: u64 = 5;
 const MAX_FRAMES: u32 = 100_000;
 /// A job without a size is not made smaller than this.
 const LEAST: Power = Power { threads: 1, ram_mib: 512, vram_mib: 0, disk_mib: 512 };
@@ -259,6 +261,9 @@ impl State {
         }
         let sharing: Vec<_> = on.iter().filter(|(_, x)| x.offer.sharing).collect();
         if sharing.is_empty() {
+            // A PC that lends, but not at this moment, says more than one that never lends.
+            let mut on = on;
+            on.sort_by_key(|(_, x)| x.offer.why_not.as_deref() == Some(crate::state::NOT_LENDING));
             let why = on.iter().find_map(|(p, x)| Some(match x.clock_diff {
                 Some(d) => crate::clock::differ(&self.pc_name(p), d),
                 None => format!("{}: {}", self.pc_name(p), x.offer.why_not.as_ref()?),
@@ -276,7 +281,10 @@ impl State {
             return Err((format!("This job needs more power than any PC lends. It needs {asked}. {lent}"), true));
         }
         // A PC that just could not take the job is left out for a moment: then its reason is shown.
-        let busy = job.live.last_no.clone().filter(|_| sharing.iter().any(|(_, x)| x.avoid_until > now)).unwrap_or_else(|| BUSY.into());
+        let busy = job.live.last_no.clone().filter(|_| sharing.iter().any(|(_, x)| x.avoid_until > now)).unwrap_or_else(|| {
+            let turn = sharing.iter().filter(|(_, x)| share_of(&need, &x.offer.limit, flexible).is_some()).find_map(|(p, x)| Some((p, x.turn.as_ref()?)));
+            turn.map_or(BUSY.into(), |(p, t)| format!("{BUSY}. {}: {t}", self.pc_name(p)))
+        });
         let offers: Vec<(PeerId, Offer)> = sharing
             .iter()
             .filter(|(_, x)| x.avoid_until <= now)
@@ -298,6 +306,37 @@ impl State {
         let any: Vec<(PeerId, Offer)> = offers.iter().map(|(p, o)| (p.clone(), Offer { why_not: None, ..o.clone() })).collect();
         let far = |p: &PeerId| self.peers.get(p).and_then(|x| x.link).map_or(2, |l| if l.near { 0 } else { 1 + u8::from(l.relay) });
         choose(&need, flexible, &offers, &copies, far).or_else(|| choose(&need, flexible, &any, &copies, far)).ok_or((busy, true))
+    }
+
+    /// What to tell the PCs about jobs that wait for them, so that they can divide fairly.
+    fn waiting_news(&mut self) -> Vec<(PeerId, Option<Power>, u32)> {
+        let now = self.steady();
+        let mut waiting: Vec<&Job> = self.jobs.values().filter(|j| j.phase == Phase::Waiting && !j.is_parent() && !j.live.busy && !j.stop).collect();
+        waiting.sort_by_key(|j| (j.created, j.frames));
+        let mut news = vec![];
+        for p in self.sharers() {
+            let Some(x) = self.peers.get(&p).filter(|x| x.online && crate::parts::since(&x.version, (0, 1, 7))) else { continue };
+            let sizes: Vec<Power> = waiting
+                .iter()
+                .filter(|j| x.offer.sharing && j.want.as_ref().is_none_or(|w| *w == p) && (!private(&j.spec) || self.agreed(&p)))
+                .filter_map(|j| share_of(&Power { vram_mib: 0, ..j.usual.unwrap_or(j.spec.need) }, &x.offer.limit, j.usual.is_some()))
+                .collect();
+            let threads = sizes.iter().fold(0u32, |a, n| a.saturating_add(n.threads));
+            match (sizes.first(), &x.told) {
+                (None, Some(_)) => news.push((p, None, 0)),
+                (Some(n), told) if told.is_none_or(|(a, b, at)| a != *n || b != threads || at + TELL_AGAIN <= now) => news.push((p, Some(*n), threads)),
+                _ => {}
+            }
+        }
+        for (p, next, threads) in &news {
+            if let Some(x) = self.peers.get_mut(p) {
+                x.told = next.map(|n| (n, *threads, now));
+                if next.is_none() {
+                    x.turn = None;
+                }
+            }
+        }
+        news
     }
 
     /// Gives waiting jobs, oldest first, to PCs with room. Returns the jobs that need a task.
@@ -584,24 +623,48 @@ impl State {
     }
 }
 
+async fn tell_waiting(app: &Arc<App>, p: PeerId, next: Option<Power>, threads: u32) -> Result<()> {
+    let r = timeout(Duration::from_secs(5), app.net()?.call(&p, PeerRequest::Waiting { next, threads })).await;
+    // It is only a hint: without it the PC gives room to whoever asks first.
+    let Ok(Ok(PeerReply::Turn(turn))) = r else { return Ok(()) };
+    let turn = turn.map(|t| clean_name(&t, 200));
+    let new = app
+        .hub
+        .read(move |s| {
+            let Some(x) = s.peers.get_mut(&p).filter(|x| x.told.is_some() && x.turn != turn) else { return Ok(false) };
+            x.turn = turn;
+            Ok(true)
+        })
+        .await?;
+    if new {
+        app.jobs_wake.notify_one();
+    }
+    Ok(())
+}
+
 /// Hands out waiting jobs whenever something changed.
 pub async fn schedule(app: Arc<App>) -> Result<()> {
     loop {
-        let (go, waiting, soon) = app
+        let (go, news, waiting, soon) = app
             .hub
             .read(|s| {
                 let go = s.next_jobs()?;
+                let news = s.waiting_news();
                 let parents: Vec<JobId> = s.jobs.iter().filter(|(_, j)| j.is_parent() && j.phase != Phase::Ended).map(|(k, _)| k.clone()).collect();
                 for p in parents {
                     s.render_step(&p, true)?;
                 }
                 let soon = s.jobs.values().any(|j| j.phase == Phase::Waiting && j.live.first_no.is_some());
-                Ok((go, s.jobs.values().any(|j| j.phase == Phase::Waiting), soon))
+                Ok((go, news, s.jobs.values().any(|j| j.phase == Phase::Waiting), soon))
             })
             .await?;
         for id in go {
             let app2 = app.clone();
             app.spawn("job", async move { crate::runner::run(&app2, id).await });
+        }
+        for (p, next, threads) in news {
+            let app2 = app.clone();
+            app.spawn("waiting", async move { tell_waiting(&app2, p, next, threads).await });
         }
         let pause = Duration::from_millis(if soon { 300 } else if waiting { 3000 } else { 30_000 });
         let _ = timeout(pause, app.jobs_wake.notified()).await;

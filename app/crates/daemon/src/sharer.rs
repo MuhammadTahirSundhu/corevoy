@@ -93,6 +93,7 @@ fn name_of(r: &PeerRequest) -> &'static str {
         Leave { .. } => "Leave",
         Time => "Time",
         Addrs => "Addrs",
+        Waiting { .. } => "Waiting",
     }
 }
 /// `None` only for Time, which gives nothing away, and for Hello: it may bring the fresh roster that access needs, see `hello`.
@@ -104,7 +105,7 @@ fn need_of(r: &PeerRequest) -> Option<Need> {
         Hello { .. } | Time => return None,
         Reserve { .. } => Need::NewWork,
         Missing { .. } | PutBlobs { .. } | PutParts { .. } | PlaceProject { .. } | Start { .. } | Attach { .. } | Tunnel { .. } => Need::Power,
-        Watch | Release { .. } | Stop { .. } | JobStatus { .. } | GetBlobs { .. } | GetParts { .. } | ResultManifest { .. } | Forget { .. } | AuditSince { .. } | Leave { .. } | Addrs => {
+        Watch | Release { .. } | Stop { .. } | JobStatus { .. } | GetBlobs { .. } | GetParts { .. } | ResultManifest { .. } | Forget { .. } | AuditSince { .. } | Leave { .. } | Addrs | Waiting { .. } => {
             Need::Info
         }
     })
@@ -384,6 +385,9 @@ async fn handle(app: &Arc<App>, from: &PeerId, access: Access, req: PeerRequest,
             let net = app.net()?;
             Next::Reply(PeerReply::Addrs(known.into_iter().filter_map(|p| net.addr_of(&p).map(|a| (p, a))).take(MAX_ADDRS).collect()))
         }
+        Q::Waiting { next, threads } => {
+            Next::Reply(PeerReply::Turn(app.hub.read(move |s| Ok(s.note_waiting(&me, &access, next, threads))).await?))
+        }
         Q::Leave { group } => {
             crate::groups::member_left(app, from, group).await?;
             ok
@@ -439,7 +443,10 @@ async fn reserve(app: &Arc<App>, from: &PeerId, access: Access, spec: JobSpec) -
             if s.shared.iter().filter(|(k, x)| **k != id && x.user == me && !x.state.ended()).count() >= 32 {
                 return Err(PsError::NoRoom("Too many jobs of one person".into()));
             }
-            let (now, steady, limit) = (s.now(), s.steady(), s.limit);
+            let (now, steady) = (s.now(), s.steady());
+            s.book.expire(steady);
+            // Not more than the fair part: see `Reservations::room`.
+            let limit = plus(&s.book.used(), &s.room_for(&me, &access));
             let giver = match &access {
                 Access::Member { .. } => {
                     s.book.reserve(&id, &me, None, &spec.need, &limit, None, steady)?;

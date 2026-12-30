@@ -187,7 +187,78 @@ fn short(need: &Power, used: &Power, limit: &Power) -> Option<&'static str> {
     else { None }
 }
 fn ended() -> PsError { PsError::Expired("The reservation has ended. Start the job again".into()) }
+/// Somebody whose jobs wait for room on this PC.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Waiting {
+    pub user: PeerId,
+    /// In whose part it counts: the user, or the giver of the pass.
+    pub part_of: PeerId,
+    /// What the next job needs.
+    pub next: Power,
+    /// Threads of all waiting jobs together.
+    pub threads: u32,
+    pub since: Time,
+}
+/// How much of the limit somebody has, for his weight. The scarcer of threads and RAM counts.
+fn share(used: &Power, limit: &Power, weight: u8) -> f64 {
+    let part = |a: f64, b: f64| if b > 0.0 { a / b } else { 0.0 };
+    part(f64::from(used.threads), f64::from(limit.threads)).max(part(used.ram_mib as f64, limit.ram_mib as f64)) / f64::from(weight.clamp(1, 10))
+}
 impl Reservations {
+    /// Who gets the next free RAM before `me`: everybody who waits and has less for his weight.
+    /// With the same, who waits longer; `me` may be somebody who does not wait (yet).
+    pub fn before<'a>(&self, me: &PeerId, p: &SharePolicy, limit: &Power, waiting: &'a [Waiting]) -> Vec<&'a Waiting> {
+        let weight = |u: &PeerId| fair_weights(p, std::slice::from_ref(u)).first().map_or(5, |w| w.1);
+        let mine = share(&self.used_by(me), limit, weight(me));
+        let since = waiting.iter().filter(|w| w.part_of == *me).map(|w| w.since).min().unwrap_or(Time::MAX);
+        waiting
+            .iter()
+            .filter(|w| w.part_of != *me && fits(&w.next, limit))
+            .filter(|w| {
+                let theirs = share(&self.used_by(&w.part_of), limit, weight(&w.part_of));
+                theirs.total_cmp(&mine).then_with(|| (w.since, &w.part_of).cmp(&(since, me))).is_lt()
+            })
+            .collect()
+    }
+    /// What `me` may start now. Alone: all that is free. With others:
+    /// - Threads: who has none here gets in at once, and everybody up to the fair part, also when
+    ///   all threads are promised. The weights of the spaces then divide the processor time, and
+    ///   the limit of the owner stays the top for all together.
+    /// - RAM, graphics memory and disk cannot be taken back from a running job. They go in turns:
+    ///   what is free is kept for the next job of those in `before`.
+    pub fn room(&self, me: &PeerId, p: &SharePolicy, limit: &Power, waiting: &[Waiting]) -> Power {
+        let used = self.used();
+        let mut free = Power {
+            threads: limit.threads.saturating_sub(used.threads),
+            ram_mib: limit.ram_mib.saturating_sub(used.ram_mib),
+            vram_mib: limit.vram_mib.saturating_sub(used.vram_mib),
+            disk_mib: limit.disk_mib.saturating_sub(used.disk_mib),
+        };
+        let mine = self.used_by(me).threads;
+        if mine == 0 {
+            free.threads = limit.threads;
+        } else {
+            let mut all: Vec<PeerId> = self.jobs.values().map(|r| r.counts_for().clone()).chain(waiting.iter().map(|w| w.part_of.clone())).collect();
+            all.sort();
+            all.dedup();
+            let wants: Vec<(PeerId, u32, u8)> = fair_weights(p, &all)
+                .into_iter()
+                .map(|(u, weight)| {
+                    let more = waiting.iter().filter(|w| w.part_of == u).fold(0u32, |a, w| a.saturating_add(w.threads));
+                    let want = if u == *me { limit.threads } else { self.used_by(&u).threads.saturating_add(more).min(limit.threads) };
+                    (u, want, weight)
+                })
+                .collect();
+            let part = fair_parts(limit.threads, &wants).into_iter().find(|(u, _)| u == me).map_or(0, |(_, n)| n);
+            free.threads = free.threads.max(part.saturating_sub(mine));
+        }
+        for w in self.before(me, p, limit, waiting) {
+            free.ram_mib = free.ram_mib.saturating_sub(w.next.ram_mib);
+            free.vram_mib = free.vram_mib.saturating_sub(w.next.vram_mib);
+            free.disk_mib = free.disk_mib.saturating_sub(w.next.disk_mib);
+        }
+        free
+    }
     pub fn new() -> Self { Self::default() }
     /// Promises `need` for 60 s, or refuses. `giver` = giver of the pass if the user is a guest:
     /// the use counts in the giver's part, and `person_cap` is the giver's. The same request

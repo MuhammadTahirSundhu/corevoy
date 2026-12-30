@@ -194,3 +194,71 @@ proptest! {
         for (g, w) in got.iter().zip(&w) { prop_assert!(g.1 <= w.1); }
     }
 }
+
+fn waits(u: u8, next: Power, threads: u32, since: Time) -> Waiting { Waiting { user: id(u), part_of: id(u), next, threads, since } }
+#[test]
+fn alone_everything_is_free() {
+    let (p, limit) = (policy(), pw(8, 8000));
+    let mut r = Reservations::new();
+    assert_eq!(r.room(&id(1), &p, &limit, &[]), limit);
+    r.reserve(&job(1), &id(1), None, &pw(5, 3000), &limit, None, 0).unwrap();
+    assert_eq!(r.room(&id(1), &p, &limit, &[]), pw(3, 5000));
+    // The own waiting jobs take nothing away.
+    assert_eq!(r.room(&id(1), &p, &limit, &[waits(1, pw(4, 1000), 40, 1)]), pw(3, 5000));
+}
+#[test]
+fn somebody_new_gets_in_up_to_the_fair_part() {
+    let (p, limit) = (policy(), pw(8, 8000));
+    let mut r = Reservations::new();
+    for n in 0..4 { r.reserve(&job(n), &id(1), None, &pw(2, 1000), &limit, None, 0).unwrap(); }
+    // All threads are promised. The second person starts at once, up to half.
+    assert_eq!(r.room(&id(1), &p, &limit, &[]).threads, 0);
+    assert_eq!(r.room(&id(2), &p, &limit, &[]), pw(8, 4000));
+    r.reserve(&job(9), &id(2), None, &pw(2, 1000), &pw(16, 8000), None, 0).unwrap();
+    assert_eq!(r.room(&id(2), &p, &limit, &[]).threads, 2);
+    // The first has his part and more: nothing new until something ends.
+    assert_eq!(r.room(&id(1), &p, &limit, &[waits(1, pw(2, 1000), 2, 1)]).threads, 0);
+    // "Less" for the second means a smaller part.
+    let less = SharePolicy { weights: vec![(id(2), 2), (id(1), 8)], ..policy() };
+    assert_eq!(r.room(&id(2), &less, &limit, &[]).threads, 0);
+}
+#[test]
+fn ram_goes_in_turns() {
+    let (p, limit) = (policy(), pw(8, 8000));
+    let mut r = Reservations::new();
+    for n in 0..3 { r.reserve(&job(n), &id(1), None, &pw(1, 2000), &limit, None, 0).unwrap(); }
+    // 2000 are free and both wait: the second person has nothing yet and goes first.
+    let both = [waits(1, pw(1, 2000), 2, 1), waits(2, pw(1, 2000), 2, 50)];
+    assert_eq!(r.room(&id(1), &p, &limit, &both).ram_mib, 0);
+    assert_eq!(r.room(&id(2), &p, &limit, &both).ram_mib, 2000);
+    assert_eq!(r.before(&id(1), &p, &limit, &both).iter().map(|w| w.user.clone()).collect::<Vec<_>>(), vec![id(2)]);
+    // The same for both: who waits longer.
+    let r = Reservations::new();
+    assert_eq!(r.room(&id(2), &p, &limit, &both).ram_mib, 6000);
+    assert_eq!(r.room(&id(1), &p, &limit, &both).ram_mib, 8000);
+    // Who asks for more than there is keeps nobody out.
+    assert_eq!(r.room(&id(1), &p, &limit, &[waits(2, pw(1, 9000), 1, 0)]), limit);
+}
+proptest! {
+    #[test]
+    fn room_keeps_ram_safe_and_never_blocks_all(
+        jobs in prop::collection::vec((1u8..5, 1u32..5, 1u64..3000), 0..8),
+        wait in prop::collection::vec((1u8..5, 1u32..9, 1u64..3000, 1u32..30, 0u64..9), 0..6),
+        w in 0u8..12,
+    ) {
+        let limit = pw(8, 8000);
+        let p = SharePolicy { weights: vec![(id(1), w)], ..policy() };
+        let mut r = Reservations::new();
+        for (n, (u, t, m)) in jobs.iter().enumerate() { let _ = r.reserve(&job(n as u32), &id(*u), None, &pw(*t, *m), &pw(100, 8000), None, 0); }
+        let waiting: Vec<Waiting> = wait.iter().map(|(u, t, m, all, s)| waits(*u, pw(*t, *m), *all, *s)).collect();
+        for u in 1..5 {
+            let free = r.room(&id(u), &p, &limit, &waiting);
+            prop_assert!(free.ram_mib + r.used().ram_mib <= limit.ram_mib);
+            prop_assert!(free.threads <= limit.threads);
+        }
+        // Somebody of those who wait is always the next one: nothing is kept from him.
+        if !waiting.is_empty() {
+            prop_assert!(waiting.iter().any(|w| r.before(&w.part_of, &p, &limit, &waiting).is_empty()));
+        }
+    }
+}

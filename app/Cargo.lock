@@ -934,7 +934,7 @@ checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
 
 [[package]]
 name = "corevoy-app"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "ps-core",
  "serde",
@@ -4370,7 +4370,7 @@ dependencies = [
 
 [[package]]
 name = "ps-box"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "async-trait",
  "blake3",
@@ -4388,7 +4388,7 @@ dependencies = [
 
 [[package]]
 name = "ps-cli"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "clap",
  "portable-pty",
@@ -4404,7 +4404,7 @@ dependencies = [
 
 [[package]]
 name = "ps-core"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "async-trait",
  "blake3",
@@ -4422,7 +4422,7 @@ dependencies = [
 
 [[package]]
 name = "ps-daemon"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "async-trait",
  "blake3",
@@ -4452,7 +4452,7 @@ dependencies = [
 
 [[package]]
 name = "ps-files"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "blake3",
  "hex",
@@ -4469,7 +4469,7 @@ dependencies = [
 
 [[package]]
 name = "ps-guest"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "blake3",
  "hex",
@@ -4486,7 +4486,7 @@ dependencies = [
 
 [[package]]
 name = "ps-metrics"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "ps-core",
  "rustix",
@@ -4495,7 +4495,7 @@ dependencies = [
 
 [[package]]
 name = "ps-net"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "async-trait",
  "blake3",

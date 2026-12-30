@@ -47,6 +47,9 @@ pub enum PeerRequest {
     PutParts { job: JobId, files: Vec<([u8; 32], u64)> },
     /// Files, and from which byte on.
     GetParts { job: JobId, files: Vec<([u8; 32], u64)> },
+    /// Jobs of the caller wait and could run here: what the next one needs, and the threads of all
+    /// together. `None` = nothing waits any more. Said again every few seconds. Reply `Turn`.
+    Waiting { next: Option<Power>, threads: u32 },
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[allow(clippy::large_enum_variant)] // short-lived, never kept in lists
@@ -59,6 +62,8 @@ pub enum PeerReply {
     Addrs(Vec<(PeerId, Vec<u8>)>),
     /// So many bytes of each file are here already.
     Have(Vec<u64>),
+    /// Why the caller still waits, if others are the reason.
+    Turn(Option<String>),
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Live { pub metrics: PcMetrics, pub offer: Offer, pub jobs: Vec<SharedJob> }

@@ -6,7 +6,7 @@ use ps_core::{
     api::*,
     audit::{self, Entry, Kind},
     peer::*,
-    policy::{AutoLimit, Reservations},
+    policy::{fits, AutoLimit, Reservations, Waiting},
     trust::*,
     types::*,
 };
@@ -51,6 +51,8 @@ pub struct State {
     pub setup: SetupView,
     pub spaces_ready: bool,
     pub book: Reservations,
+    /// Who said that jobs wait for this PC.
+    pub waits: BTreeMap<PeerId, Wait>,
     pub auto: AutoLimit,
     /// The most all others together may use now, and why no new job may start.
     pub limit: Power,
@@ -92,6 +94,42 @@ pub fn sub(a: &Power, b: &Power) -> Power {
         ram_mib: a.ram_mib.saturating_sub(b.ram_mib),
         vram_mib: a.vram_mib.saturating_sub(b.vram_mib),
         disk_mib: a.disk_mib.saturating_sub(b.disk_mib),
+    }
+}
+pub fn plus(a: &Power, b: &Power) -> Power {
+    Power {
+        threads: a.threads.saturating_add(b.threads),
+        ram_mib: a.ram_mib.saturating_add(b.ram_mib),
+        vram_mib: a.vram_mib.saturating_add(b.vram_mib),
+        disk_mib: a.disk_mib.saturating_add(b.disk_mib),
+    }
+}
+/// Somebody who did not say again that jobs wait is forgotten after this time.
+const WAIT_SECS: u64 = 15;
+/// The answer of a PC that does not lend at all.
+pub const NOT_LENDING: &str = "This PC is not sharing";
+/// Room is not kept longer than this for somebody who could take it and does not.
+const TAKE_SECS: u64 = 20;
+/// What another PC said about its waiting jobs. All times are steady times.
+pub struct Wait {
+    what: Waiting,
+    seen: Time,
+    /// Since when its next job has room here, and what it used then.
+    could: Option<(Time, Power)>,
+}
+impl Wait {
+    fn new(what: Waiting, now: Time) -> Wait {
+        Wait { what, seen: now, could: None }
+    }
+    fn alive(&self, now: Time) -> bool {
+        self.seen + WAIT_SECS >= now
+    }
+    /// Does it keep others waiting? Not when it leaves its own place empty.
+    fn counts(&self, now: Time) -> bool {
+        self.alive(now) && self.could.is_none_or(|(t, _)| t + TAKE_SECS >= now)
+    }
+    fn has_room(&mut self, room: bool, used: Power, now: Time) {
+        self.could = room.then(|| self.could.filter(|(_, u)| *u == used).unwrap_or((now, used)));
     }
 }
 /// Spaces have no graphics card yet (`[gpu] enabled=false` in the settings of the distribution), so
@@ -176,6 +214,7 @@ impl State {
             watchers: 0,
             interest_until: 0,
             results_until: 0,
+            waits: Default::default(),
             last,
             meta,
             store,
@@ -328,7 +367,7 @@ impl State {
             return Ok(a);
         }
         if !self.meta.lend {
-            return off("This PC is not sharing");
+            return off(NOT_LENDING);
         }
         if self.meta.paused && (need == Need::NewWork || !self.meta.pause_finish) {
             return off("Sharing is paused");
@@ -431,7 +470,7 @@ impl State {
             return no("This PC is getting ready".into());
         }
         let mut limit = self.limit;
-        let mut free = sub(&limit, &self.book.used());
+        let mut free = self.room_for(user, &access);
         if let Access::Guest { pass, .. } = &access {
             limit = least(&limit, &pass.limit);
             free = least(&free, &sub(&pass.limit, &self.book.used_by_guest(&pass.giver, user)));
@@ -439,6 +478,56 @@ impl State {
         (limit.vram_mib, free.vram_mib) = (lendable_vram(limit.vram_mib), lendable_vram(free.vram_mib));
         let why_not = self.restart_planned.then(|| format!("{} wants to restart this PC soon", ps_core::pc::SYSTEM));
         Offer { sharing: true, why_not, limit, free, internet: self.internet_for(user) }
+    }
+    /// In whose part the jobs of `user` count.
+    fn part_of(user: &PeerId, access: &Access) -> PeerId {
+        match access {
+            Access::Guest { pass, .. } => pass.giver.clone(),
+            Access::Member { .. } => user.clone(),
+        }
+    }
+    /// Who waits for this PC now and may use it.
+    fn waiting(&self) -> Vec<Waiting> {
+        let now = self.steady();
+        let may = |p: &PeerId, w: &Wait| match self.gate(p, Need::NewWork) {
+            Ok(Access::Member { .. }) => true,
+            // Not for a guest whose pass has nothing left: nobody else can give that back.
+            Ok(Access::Guest { pass, .. }) => fits(&w.what.next, &sub(&pass.limit, &self.book.used_by_guest(&pass.giver, p))),
+            Err(_) => false,
+        };
+        self.waits.iter().filter(|(p, w)| w.counts(now) && may(p, w)).map(|(_, w)| w.what.clone()).collect()
+    }
+    /// What `user` may start here now, fairly divided between all who use this PC or wait for it.
+    pub fn room_for(&self, user: &PeerId, access: &Access) -> Power {
+        self.book.room(&Self::part_of(user, access), &self.meta.policy, &self.limit, &self.waiting())
+    }
+    /// Another PC says what waits there. The answer: why it still waits, if others are the reason.
+    pub fn note_waiting(&mut self, user: &PeerId, access: &Access, next: Option<Power>, threads: u32) -> Option<String> {
+        let now = self.steady();
+        self.waits.retain(|_, w| w.alive(now));
+        let Some(next) = next else {
+            self.waits.remove(user);
+            return None;
+        };
+        let me = Self::part_of(user, access);
+        let old = self.waits.remove(user);
+        let since = old.as_ref().map_or(now, |w| w.what.since);
+        let mut wait = Wait::new(Waiting { user: user.clone(), part_of: me.clone(), next, threads, since }, now);
+        wait.could = old.and_then(|w| w.could);
+        self.waits.insert(user.clone(), wait);
+        let offer = self.offer_for(user);
+        let (room, used) = (offer.why_not.is_none() && fits(&next, &offer.free), self.book.used_by(&me));
+        if let Some(w) = self.waits.get_mut(user) {
+            w.has_room(room, used, now);
+        }
+        let waiting = self.waiting();
+        let before = self.book.before(&me, &self.meta.policy, &self.limit, &waiting);
+        match before.as_slice() {
+            [] if self.book.used() == self.book.used_by(&me) => None,
+            [] => Some("others use it now, you get the next free place".into()),
+            [one] => Some(format!("{} has the next free place, then you", self.person_of(&one.user))),
+            more => Some(format!("{} people are before you", more.len())),
+        }
     }
     pub fn internet_for(&self, user: &PeerId) -> bool {
         self.meta.policy.internet && !self.meta.policy.no_internet.contains(user)
@@ -859,6 +948,23 @@ mod tests {
         s.jobs.get_mut(&id).unwrap().cpu_secs = 60.0;
         s.end_job(&id, JobState::Done { exit_code: 0 }).unwrap();
         assert_eq!(sum(&s), 60.0);
+    }
+    #[test]
+    fn who_leaves_a_free_place_empty_does_not_hold_up_others() {
+        let me = PeerId("bob".into());
+        let mut w = Wait::new(Waiting { user: me.clone(), part_of: me, next: Power::default(), threads: 1, since: 100 }, 100);
+        let (none, some) = (Power::default(), Power { threads: 1, ..Default::default() });
+        let say = |w: &mut Wait, room: bool, used: Power, now: Time| {
+            w.seen = now;
+            w.has_room(room, used, now);
+            w.counts(now)
+        };
+        assert!(say(&mut w, false, none, 200), "no room yet: waits as long as needed");
+        assert!(say(&mut w, true, none, 205) && say(&mut w, true, none, 225));
+        assert!(!say(&mut w, true, none, 226), "had room for more than 20 s");
+        assert!(say(&mut w, true, some, 230), "took a place, wants the next one");
+        assert!(say(&mut w, false, some, 300) && say(&mut w, true, some, 305), "counted anew");
+        assert!(!w.counts(305 + WAIT_SECS + 1), "said nothing any more");
     }
     #[test]
     fn a_render_tells_why_it_waits_and_tries_only_unstarted_parts_again() {
