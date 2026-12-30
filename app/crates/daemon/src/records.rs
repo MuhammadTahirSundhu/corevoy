@@ -168,6 +168,10 @@ pub struct LiveJob {
     pub ports: Vec<(u16, u16)>,
     pub reconnecting: bool,
     pub client: Option<u64>,
+    /// Why the last PC could not take the job, if that was not a lack of room.
+    pub last_no: Option<String>,
+    /// How often a space did not start for this job.
+    pub faults: u8,
     /// Somebody waits at a command line, and a PC said no the first time at this moment.
     pub first_no: Option<std::time::Instant>,
     pub secs_left: Option<u32>,

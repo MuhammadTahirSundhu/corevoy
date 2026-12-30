@@ -31,10 +31,13 @@ pub const INLINE: usize = 512 * 1024;
 pub const MAX_LIST: u64 = 64 << 20;
 const LONG: Duration = Duration::from_secs(600);
 
+/// After a space did not start so many times for a job, the job ends.
+const MOST_FAULTS: u8 = 3;
+
 /// Why a step did not work.
 enum Stop {
     /// Back to the queue: no room, or the PC went away before the start.
-    Again(String),
+    Again(PsError),
     /// The user stopped it.
     User,
     /// It cannot work.
@@ -95,11 +98,16 @@ pub async fn run(app: &Arc<App>, id: JobId) -> Result<()> {
                     }
                     s.end_job(&id, JobState::Stopped { message })
                 }
-                Err(Stop::Again(reason)) => {
+                Err(Stop::Again(e)) => {
                     let now = s.steady();
+                    let reason = plain(&e);
+                    let fault = reason.starts_with(SPACE_FAULT);
+                    let on = s.pc_name(&name);
                     if let Some(j) = s.jobs.get_mut(&id) {
                         (j.phase, j.sharer, j.live.busy, j.sent_mb) = (Phase::Waiting, None, false, 0.0);
                         let why = reason.clone();
+                        j.live.last_no = (!matches!(e, PsError::NoRoom(_))).then(|| format!("{on}: {reason}"));
+                        j.live.faults += u8::from(fault);
                         j.state = JobState::Waiting { reason };
                         // Somebody waits at a command line: tried again only for a moment, see `next_jobs`.
                         let hurry = j.with_client;
@@ -108,6 +116,10 @@ pub async fn run(app: &Arc<App>, id: JobId) -> Result<()> {
                         }
                         if let Some(x) = s.peers.get_mut(&name) {
                             x.avoid_until = now + if hurry { 1 } else { 3 };
+                        }
+                        // This does not go away by waiting, unlike a lack of room.
+                        if j.live.faults >= MOST_FAULTS {
+                            return s.end_job(&id, JobState::Failed { exit_code: None, message: format!("{on}: {why}") });
                         }
                         if j.live.first_no.is_some_and(|t| t.elapsed() > crate::user::TRY_AGAIN) {
                             return s.end_job(&id, JobState::Failed { exit_code: None, message: format!("No room on the other PC: {why}") });
@@ -195,7 +207,7 @@ impl Run<'_> {
         }
         match r {
             // Before the start nothing is lost: another PC, or later.
-            Err(Stop::Fail(e @ (PsError::NoRoom(_) | PsError::NotReachable(_) | PsError::NotReady(_) | PsError::Expired(_)))) => Err(Stop::Again(plain(&e))),
+            Err(Stop::Fail(e @ (PsError::NoRoom(_) | PsError::NotReachable(_) | PsError::NotReady(_) | PsError::Expired(_)))) => Err(Stop::Again(e)),
             r => r,
         }
     }

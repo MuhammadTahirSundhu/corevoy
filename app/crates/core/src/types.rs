@@ -173,6 +173,9 @@ impl PsError {
         }
     }
 }
+/// How the error of a space that does not start begins. The other PC tells by it that this is a
+/// fault, and not a lack of room that goes away.
+pub const SPACE_FAULT: &str = "The space could not be started";
 pub type Result<T> = std::result::Result<T, PsError>;
 mod ps_error_serde {
     use super::*;

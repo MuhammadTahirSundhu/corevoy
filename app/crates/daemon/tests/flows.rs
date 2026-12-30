@@ -469,6 +469,24 @@ async fn queue_when_full_and_start_by_itself() {
     a.until("nothing booked", |s| s["pcs"][0]["offer"]["free"]["threads"] == 4).await;
 }
 
+/// A PC whose spaces do not start is not "busy": the reason is shown, and the job ends.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_space_that_does_not_start_says_why() {
+    let (a, mut b, _) = two().await;
+    let stop = a.dir.join("data/fake-spaces/no-start");
+    std::fs::create_dir_all(stop.parent().unwrap()).unwrap();
+    std::fs::write(&stop, "").unwrap();
+    let id = b.job(None, "echo x", json!({})).await.unwrap();
+    b.until_job(&id, "shows the reason", |j| st(j) == "waiting" && j["state"]["reason"].as_str().is_some_and(|r| r.ends_with("The space could not be started: pasta failed"))).await;
+    let j = b.done(&id).await;
+    assert_eq!(st(&j), "failed", "{j}");
+    assert!(j["state"]["message"].as_str().unwrap().contains("pasta failed"), "{j}");
+    // Repaired: the next job runs.
+    std::fs::remove_file(&stop).unwrap();
+    let id = b.job(None, "echo x", json!({})).await.unwrap();
+    assert_eq!(st(&b.done(&id).await), "done");
+}
+
 /// `why_not` beside `sharing` is a note. It must not make the only PC useless.
 /// Each of these jobs needs all the power, so the one before must be out of the way at once.
 #[tokio::test(flavor = "multi_thread")]

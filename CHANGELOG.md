@@ -4,6 +4,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-31
+
+### Fixed
+- Linux: jobs did not start on Ubuntu 26.04 ("Permission denied"). Its security rule for `pasta` allows only another folder; Corevoy now uses that one. No security rule is changed.
+- When a space cannot be started, the real reason is shown instead of "All PCs are busy", and Corevoy stops after three failed tries.
+
 ## [0.1.5] - 2026-12-29
 
 First public version. It works the same as the private version 0.1.4.

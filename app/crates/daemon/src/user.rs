@@ -275,6 +275,8 @@ impl State {
             let asked = size(&if flexible { at_most(&need, &LEAST) } else { need }, &need);
             return Err((format!("This job needs more power than any PC lends. It needs {asked}. {lent}"), true));
         }
+        // A PC that just could not take the job is left out for a moment: then its reason is shown.
+        let busy = job.live.last_no.clone().filter(|_| sharing.iter().any(|(_, x)| x.avoid_until > now)).unwrap_or_else(|| BUSY.into());
         let offers: Vec<(PeerId, Offer)> = sharing
             .iter()
             .filter(|(_, x)| x.avoid_until <= now)
@@ -295,7 +297,7 @@ impl State {
         // the last choice, but better than none.
         let any: Vec<(PeerId, Offer)> = offers.iter().map(|(p, o)| (p.clone(), Offer { why_not: None, ..o.clone() })).collect();
         let far = |p: &PeerId| self.peers.get(p).and_then(|x| x.link).map_or(2, |l| if l.near { 0 } else { 1 + u8::from(l.relay) });
-        choose(&need, flexible, &offers, &copies, far).or_else(|| choose(&need, flexible, &any, &copies, far)).ok_or_else(|| (BUSY.into(), true))
+        choose(&need, flexible, &offers, &copies, far).or_else(|| choose(&need, flexible, &any, &copies, far)).ok_or((busy, true))
     }
 
     /// Gives waiting jobs, oldest first, to PCs with room. Returns the jobs that need a task.
@@ -322,7 +324,8 @@ impl State {
                 }
                 Err((message, _)) if j.live.first_no.is_some_and(|t| t.elapsed() > TRY_AGAIN) => {
                     // The command line runs it here instead of waiting.
-                    self.end_job(&id, JobState::Failed { exit_code: None, message: format!("No room on the other PC: {message}") })?;
+                    let message = if j.live.faults > 0 { message } else { format!("No room on the other PC: {message}") };
+                    self.end_job(&id, JobState::Failed { exit_code: None, message })?;
                 }
                 Err((reason, _)) => {
                     let new = JobState::Waiting { reason };
