@@ -459,7 +459,7 @@ async fn queue_when_full_and_start_by_itself() {
     let one = b.job(None, &sleep_cmd(10), json!({ "need": { "threads": 3, "ram_mib": 1000, "vram_mib": 0, "disk_mib": 0 } })).await.unwrap();
     b.until_job(&one, "running", |j| st(j) == "running").await;
     let two = b.job(None, "echo second", json!({})).await.unwrap();
-    let j = b.until_job(&two, "waiting for room", |j| j["state"]["reason"] == "All PCs are busy").await;
+    let j = b.until_job(&two, "waiting for room", |j| j["state"]["reason"].as_str().is_some_and(|r| r.starts_with("All PCs are busy"))).await;
     assert_eq!(j["sharer"], Value::Null);
     // Somebody who waits at a command line gets a no after a moment.
     let e = b.job(None, "echo x", json!({ "with_client": true })).await.unwrap_err();
@@ -1500,7 +1500,7 @@ async fn job_without_a_size_takes_what_is_lent() {
     let long = b.job(None, &sleep_cmd(6), json!({ "need": named(4, 1000) })).await.unwrap();
     b.until_job(&long, "running", |j| st(j) == "running").await;
     let next = b.job(None, "echo x", json!({ "need": null })).await.unwrap();
-    b.until_job(&next, "waits for room", |j| j["state"]["reason"] == "All PCs are busy").await;
+    b.until_job(&next, "waits for room", |j| j["state"]["reason"].as_str().is_some_and(|r| r.starts_with("All PCs are busy"))).await;
     a.lend(1, 1200).await;
     let j = b.done(&next).await;
     assert_eq!(st(&j), "done", "{j}");
@@ -2094,4 +2094,71 @@ async fn endurance() {
     a.log_ok().await;
     b.log_ok().await;
     println!("== {seen:?}");
+}
+
+/// Bob fills the PC of Ann, then Cid comes: he does not have to wait for the end of all of Bob's jobs.
+#[tokio::test(flavor = "multi_thread")]
+async fn two_people_share_one_pc_fairly() {
+    let (mut a, mut b, g) = two().await;
+    let mut c = Pc::new("Cid").await;
+    let invite = a.ok("invite", json!({ "group": g })).await;
+    pair(&mut a, &mut c, invite).await;
+    c.borrow().await;
+    let ida = a.id().await;
+    c.online(&ida).await;
+    let need = |threads: u32, ram: u64| json!({ "need": { "threads": threads, "ram_mib": ram, "vram_mib": 0, "disk_mib": 0 } });
+    let running = |s: &Value, ids: &[String]| ids.iter().filter(|i| job(s, i).is_some_and(|j| st(j) == "running")).count();
+
+    // Threads: all four are promised to Bob, three of his jobs wait. Cid still starts at once.
+    let mut bobs = vec![];
+    for _ in 0..5 {
+        bobs.push(b.job(None, &sleep_cmd(60), need(2, 200)).await.unwrap());
+    }
+    b.until("two of Bob's jobs run", |s| running(s, &bobs) == 2).await;
+    let mut cids = vec![];
+    for _ in 0..5 {
+        cids.push(c.job(None, &sleep_cmd(60), need(2, 200)).await.unwrap());
+    }
+    c.until("one of Cid's jobs runs", |s| running(s, &cids) == 1).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert_eq!(running(&c.state().await, &cids), 1, "not more than the fair part");
+    assert_eq!(running(&b.state().await, &bobs), 2, "nothing of Bob was stopped");
+    // One of Bob's ends: both have their half now, so nothing more starts.
+    b.ok("stop_job", json!({ "job": bobs[0] })).await;
+    b.until("one of Bob's jobs is left", |s| running(s, &bobs) == 1).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert_eq!((running(&b.state().await, &bobs), running(&c.state().await, &cids)), (1, 1));
+    for i in &bobs {
+        b.ok("stop_job", json!({ "job": i })).await;
+    }
+    // Alone again: Cid gets everything.
+    c.until("two of Cid's jobs run", |s| running(s, &cids) == 2).await;
+    for i in &cids {
+        c.ok("stop_job", json!({ "job": i })).await;
+    }
+    a.until("nothing booked", |s| s["pcs"][0]["offer"]["free"]["ram_mib"] == 4000).await;
+
+    // RAM cannot be shared like that. The next free place goes to who has less.
+    let mut bobs = vec![];
+    for n in 0..5 {
+        bobs.push(b.job(None, &sleep_cmd(if n == 0 { 8 } else { 60 }), need(1, 2000)).await.unwrap());
+        if n < 2 {
+            b.until_job(&bobs[n], "running", |j| st(j) == "running").await;
+        }
+    }
+    let cid = c.job(None, &sleep_cmd(60), need(1, 2000)).await.unwrap();
+    c.until_job(&cid, "is the next", |j| j["state"]["reason"].as_str().is_some_and(|r| r.contains("you get the next free place"))).await;
+    b.until_job(&bobs[2], "says whose turn it is", |j| j["state"]["reason"].as_str().is_some_and(|r| r.contains("Cid has the next free place, then you"))).await;
+    c.until_job(&cid, "running", |j| st(j) == "running").await;
+    assert_eq!(running(&b.state().await, &bobs), 1, "Bob's third job waits for the next place");
+    for i in &bobs {
+        b.ok("stop_job", json!({ "job": i })).await;
+    }
+    c.ok("stop_job", json!({ "job": cid })).await;
+    // The lender pauses: Cid reads its reason, not that Bob's PC lends nothing anyway.
+    a.ok("pause", json!({ "finish": true, "until": null })).await;
+    let late = c.job(None, &sleep_cmd(60), need(1, 200)).await.unwrap();
+    c.until_job(&late, "reads the reason of the lender", |j| j["state"]["reason"].as_str().is_some_and(|r| r.contains("Sharing is paused"))).await;
+    c.ok("stop_job", json!({ "job": late })).await;
+    a.log_ok().await;
 }

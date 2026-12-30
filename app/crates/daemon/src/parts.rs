@@ -40,9 +40,13 @@ const PRESSED: u8 = 1;
 
 /// The first version that can do this.
 pub fn can(version: &str) -> bool {
+    since(version, (0, 1, 4))
+}
+/// Is `version` this one or newer?
+pub fn since(version: &str, first: (u32, u32, u32)) -> bool {
     let mut n = version.split(['.', '-', '+']).map(|x| x.parse::<u32>().unwrap_or(0));
     let mut next = || n.next().unwrap_or(0);
-    (next(), next(), next()) >= (0, 1, 4)
+    (next(), next(), next()) >= first
 }
 fn wrong() -> PsError {
     PsError::BadInput("The other PC sent wrong data".into())

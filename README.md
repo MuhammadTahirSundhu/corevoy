@@ -27,7 +27,7 @@ There is no account and no telemetry. The app does not update itself.
 
 ## State of the project
 
-This is an early version (0.1.6), made by one person. Please read this part before you use it.
+This is an early version (0.1.7), made by one person. Please read this part before you use it.
 
 | Area | State |
 |---|---|

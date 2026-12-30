@@ -72,6 +72,10 @@ pub struct Peer {
     pub placing: Vec<(JobId, Power)>,
     /// Steady time.
     pub avoid_until: Time,
+    /// What it was told about our waiting jobs, and when (steady time).
+    pub told: Option<(Power, u32, Time)>,
+    /// Its answer: why we still wait.
+    pub turn: Option<String>,
     /// It answers, but does not let this PC in: why.
     pub refused: Option<String>,
     pub link: Option<ps_core::api::LinkView>,
