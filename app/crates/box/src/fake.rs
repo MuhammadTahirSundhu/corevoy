@@ -80,6 +80,8 @@ fn place(root: &Path, m: &Manifest, blobs: &BlobStore) -> Result<()> {
 impl Spaces for FakeSpaces {
     async fn ready(&self) -> Result<String> { Ok("Test spaces (no walls)".into()) }
     async fn ensure(&self, u: &PeerId, l: &SpaceLimits) -> Result<()> {
+        // For tests: a PC whose spaces do not start.
+        if self.root.join("no-start").exists() { return Err(PsError::NotReady(format!("{SPACE_FAULT}: pasta failed"))); }
         fs::create_dir_all(self.root.join(check::short(u)?).join("home/projects")).map_err(err)?;
         fs::write(self.home(u)?.join("peer"), &u.0).map_err(err)?;
         self.lock().limits.insert(u.clone(), l.clone());

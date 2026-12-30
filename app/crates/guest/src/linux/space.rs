@@ -35,7 +35,24 @@ impl Space {
     fn dir(&self) -> PathBuf { Path::new(VAR).join("spaces").join(&self.short) }
     pub fn mnt(&self) -> PathBuf { self.dir().join("mnt") }
     fn image(&self) -> PathBuf { self.dir().join("disk.img") }
-    pub fn run_dir(&self) -> PathBuf { Path::new(RUN).join(&self.short) }
+    /// Where podman keeps what it needs while the space runs. On a Linux PC this is the place that
+    /// systemd means for programs of this user: the AppArmor rule of pasta (Ubuntu 26.04) allows
+    /// no other. The number of the user may be wrong for `leftovers`, so the short name is in it too.
+    pub fn run_dir(&self) -> PathBuf {
+        let old = self.old_run_dir();
+        // A space that was started by 0.1.5 or older keeps its place until it ends.
+        if !super::host::is_host() || old.exists() { old } else { self.user_dir().join(&self.short) }
+    }
+    fn old_run_dir(&self) -> PathBuf { Path::new(RUN).join(&self.short) }
+    fn user_dir(&self) -> PathBuf { Path::new("/run/user").join(self.uid().to_string()) }
+    /// Deletes what podman kept. Only when nothing of the space runs.
+    fn clear_run(&self) -> Result<()> {
+        gone(&self.old_run_dir())?;
+        gone(&self.user_dir().join(&self.short))?;
+        // Goes only when it is empty.
+        let _ = fs::remove_dir(self.user_dir());
+        Ok(())
+    }
     pub fn jobs(&self) -> PathBuf { Path::new(VAR).join("jobs").join(&self.short) }
     pub fn slice(&self) -> String { format!("corevoy-{}.slice", self.short) }
     pub fn cgroup(&self) -> PathBuf { Path::new("/sys/fs/cgroup/corevoy.slice").join(self.slice()) }
@@ -74,6 +91,15 @@ fn ram_limit(cg: &Path, want: u64) -> u64 {
     if used + 32 * MIB > want { used + 64 * MIB } else { want }
 }
 
+/// What was said when a space did not start the last time: from the last error of podman on, or
+/// all of it (pasta writes without "Error"), without the lines of systemd.
+fn why(log: &str) -> Option<String> {
+    let log = &log[log.rfind("Starting corevoy-box-").unwrap_or(0)..];
+    let last = &log[log.rfind("Error: ").map_or(0, |i| i + 7)..];
+    let text: Vec<&str> = last.lines().map(str::trim).filter(|l| !l.is_empty() && !l.contains(".service: ") && !l.contains(".service - ") && !["Starting ", "Failed to start "].iter().any(|x| l.starts_with(x))).collect();
+    let text: String = text.join(" ").chars().take(500).collect();
+    (!text.is_empty()).then_some(text)
+}
 fn gone(d: &Path) -> Result<()> { match fs::remove_dir_all(d) { Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(int(e)), _ => Ok(()) } }
 /// The jobs of a space that run now.
 fn busy(s: &Space) -> Vec<JobId> { super::jobs::all(s).into_iter().filter(|j| j.state().map_or(true, |s| !s.ended())).map(|j| j.id).collect() }
@@ -103,9 +129,11 @@ impl Spaces {
         let mut old: BTreeSet<String> = [format!("{VAR}/spaces"), format!("{VAR}/jobs"), RUN.into()].iter().flat_map(|d| fs::read_dir(d).into_iter().flatten().flatten())
             .filter_map(|e| e.file_name().into_string().ok()).filter(|n| ours(n)).collect();
         old.extend(fs::read_to_string("/etc/passwd").unwrap_or_default().lines().filter(|l| l.contains(":Corevoy space:")).filter_map(|l| l.split(':').next()?.strip_prefix("ps-")).filter(|n| ours(n)).map(String::from));
+        let users = fs::read_to_string("/etc/passwd").unwrap_or_default();
         for short in old {
-            // The number is not known any more and not needed here.
-            let s = Space { short, idx: 0 };
+            // Without a user the number is not known any more, and then nothing here needs it.
+            let uid = users.lines().find_map(|l| l.strip_prefix(&format!("ps-{short}:x:"))?.split(':').next()?.parse::<u32>().ok());
+            let s = Space { short, idx: uid.and_then(|u| u.checked_sub(UID0)).unwrap_or(0) };
             if let Err(e) = self.erase(&s).await { eprintln!("the rest of an old space could not be deleted: {e}"); }
         }
     }
@@ -261,10 +289,13 @@ impl Spaces {
 
     async fn container(&self, s: &Space) -> Result<()> {
         if s.init().is_ok() { return Ok(()); }
-        let (unit, uid, rd) = (s.box_unit(), s.uid(), s.run_dir());
+        let (unit, uid) = (s.box_unit(), s.uid());
         let _ = run("/usr/bin/systemctl", &["stop", &unit], None, 30).await;
         let _ = run("/usr/bin/systemctl", &["reset-failed", &unit], None, 10).await;
-        match fs::remove_dir_all(&rd) { Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(int(e)), _ => {} }
+        s.clear_run()?;
+        let rd = s.run_dir();
+        // The folder above stays with root, so that nobody can put a link in the way.
+        if rd.starts_with("/run/user") { dir("/run/user", 0o755)?; dir(s.user_dir(), 0o711)?; }
         dir(&rd, 0o700)?;
         std::os::unix::fs::chown(&rd, Some(uid), Some(uid)).map_err(int)?;
         let (rd, mnt) = (rd.display().to_string(), s.mnt().display().to_string());
@@ -277,8 +308,8 @@ impl Spaces {
             "--ipc=private", "--uts=private", "--pid=private", "--tmpfs", "/dev/shm:rw,nosuid,nodev,noexec,size=256m,mode=1777", "--tmpfs", "/run:rw,nosuid,nodev,noexec,size=16m,mode=755", "--mount", &format!("type=bind,src={mnt}/home,dst=/home/dev,nosuid,nodev"),
             "--mount", &format!("type=bind,src={mnt}/tmp,dst=/tmp,nosuid,nodev"), "--ulimit=core=0:0", "--log-driver=none", "--init", "--rootfs", BASE, "sleep", "infinity"].map(String::from));
         if let Err(e) = run("/usr/bin/systemd-run", &a, None, 90).await {
-            let log = run("/usr/bin/journalctl", &["-u", &unit, "-n", "5", "-o", "cat", "--no-pager"], None, 10).await.unwrap_or_default();
-            return Err(PsError::NotReady(format!("The space could not be started: {e} {log}")));
+            let log = run("/usr/bin/journalctl", &["-u", &unit, "-n", "40", "-o", "cat", "--no-pager"], None, 10).await.unwrap_or_default();
+            return Err(PsError::NotReady(format!("{SPACE_FAULT}: {}", why(&log).unwrap_or_else(|| e.sentence()))));
         }
         s.init().map(|_| ())
     }
@@ -328,7 +359,7 @@ impl Spaces {
             if run("/usr/bin/umount", &[&m], None, 30).await.is_err() { tokio::time::sleep(Duration::from_millis(250)).await; }
         }
         if s.mounted() { return Err(int("The disk of the space is still in use.")); }
-        gone(&s.run_dir())
+        s.clear_run()
     }
     async fn erase(&self, s: &Space) -> Result<()> {
         self.down(s).await?;
@@ -383,5 +414,18 @@ impl Spaces {
         }
         if !super::host::is_host() { let _ = run("/usr/sbin/fstrim", &["/"], None, 300).await; }
         Ok(freed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn the_real_reason_is_shown() {
+        let log = "Error: an older one\nError: pasta failed with exit code 1:\nCouldn't open network namespace /run/x: Permission denied\n\ncorevoy-box-1.service: Main process exited\nFailed to start corevoy-box-1.service\n";
+        assert_eq!(why(log).as_deref(), Some("pasta failed with exit code 1: Couldn't open network namespace /run/x: Permission denied"));
+        assert_eq!(why("corevoy-box-1.service: Main process exited"), None);
+        let log = "Error: an older one\nFailed to start corevoy-box-1.service - podman run.\nStarting corevoy-box-1.service - podman run...\nCouldn't open network namespace /run/x: Permission denied\ncorevoy-box-1.service: Main process exited\n";
+        assert_eq!(why(log).as_deref(), Some("Couldn't open network namespace /run/x: Permission denied"));
     }
 }
