@@ -29,6 +29,15 @@ pub struct Meta {
     pub agreed: Vec<PeerId>,
     /// What went to and came from other PCs, by day. Only what this PC saw itself.
     pub uses: Vec<Use>,
+    /// The one PC that may use all of this one, without a space.
+    pub direct: Option<DirectGrant>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct DirectGrant {
+    pub peer: PeerId,
+    /// AI agents there may do it too.
+    pub agents: bool,
+    pub since: Time,
 }
 /// The work of one day between this PC and one other.
 #[derive(Clone, Debug, Serialize, Deserialize)]

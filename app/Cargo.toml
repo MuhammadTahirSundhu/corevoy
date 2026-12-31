@@ -5,7 +5,7 @@ members = ["crates/*", "src-tauri"]
 default-members = ["crates/core", "crates/box", "crates/net", "crates/files", "crates/metrics", "crates/daemon", "crates/cli"]
 
 [workspace.package]
-version = "0.1.7"
+version = "0.1.9"
 edition = "2021"
 authors = ["Muhammad Tahir Sundhu"]
 license = "Apache-2.0"

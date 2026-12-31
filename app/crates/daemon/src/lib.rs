@@ -4,11 +4,15 @@
 //! - `pipe` + `api`: the window and the command line.
 //! - `sharer`, `spaces`, `limit`: other people use this PC.
 //! - `user`, `runner`, `projects`: this PC uses others.
+//! - `direct`, `direct_run`, `direct_files`: PCs of one person use each other without a space.
 //! - `sync`, `groups`: who belongs together, and what they offer.
 pub mod api;
 pub mod app;
 pub mod clock;
 pub mod config;
+pub mod direct;
+pub mod direct_files;
+pub mod direct_run;
 pub mod groups;
 pub mod hub;
 pub mod limit;

@@ -150,9 +150,10 @@ pub async fn disk(app: &Arc<App>) -> Result<DiskView> {
         Err(_) => vec![],
     };
     let (data, blobs) = (app.cfg.data.clone(), app.blobs.clone());
-    // The private Ubuntu lies next to the data folder.
-    let wsl = data.parent().map(|d| d.join("wsl")).unwrap_or_default();
-    let (free_mb, file, cache) = blocking(move || Ok((ps_metrics::free_mb(&data), space_file(&wsl, 1), blobs.size()))).await?;
+    // Test copies have no Ubuntu of their own.
+    let place = ps_core::pc::space_dir().filter(|_| cfg!(windows) && !app.cfg.fake_spaces);
+    let wsl = place.clone().or_else(|| data.parent().map(|d| d.join("wsl"))).unwrap_or_default();
+    let (free_mb, file, cache) = blocking(move || Ok((ps_metrics::free_mb(place.as_deref().unwrap_or(&data)), space_file(&wsl, 1), blobs.size()))).await?;
     app.hub
         .read(move |s| {
             let people = usage.into_iter().map(|(p, u)| (p.clone(), s.person_of(&p), (u.disk_mib as f64 * 1.048_576) as f32)).collect();

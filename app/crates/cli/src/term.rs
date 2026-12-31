@@ -51,6 +51,37 @@ async fn inner(c: &mut Client, id: &JobId) -> Result<i32> {
         }
     }
 }
+/// A terminal of another own PC. It ends with this program.
+pub async fn direct(c: &mut Client, peer: PeerId, folder: Option<String>, agent: bool) -> Result<i32> {
+    if !(std::io::stdin().is_terminal() && std::io::stdout().is_terminal()) { return Err(PsError::BadInput("a terminal needs a real window; give a command: voy direct PC -- COMMAND".into())); }
+    let (cols, rows) = console::size().unwrap_or((80, 24));
+    let id: JobId = c.call(&Request::DirectRun { peer, command: None, folder, cols, rows, agent }, crate::direct::START).await?;
+    eprintln!("[Corevoy] The whole PC, without a closed space. Ctrl+] ends it.");
+    let (raw, mut keys) = console::open().map_err(|e| PsError::Internal(format!("the terminal cannot be used: {e}")))?;
+    let mut follow = crate::direct::Follow::new(&id);
+    let code = loop {
+        tokio::select! {
+            e = c.event() => match e? {
+                Event::Output(o) if o.job == id => if !out(&o.data) { return Ok(1); },
+                Event::State(s) => if let Some(u) = follow.ended(&s)? { drop(raw); break crate::direct::end(u, false); },
+                _ => {}
+            },
+            k = keys.recv() => {
+                let ask = match k {
+                    Some(Key::Text(t)) => match t.split_once(LEAVE) {
+                        Some(_) => { let _ = c.call::<serde_json::Value>(&Request::DirectStop { id: id.clone() }, Duration::from_secs(5)).await; break 0; }
+                        None => Request::JobInput { job: id.clone(), data: t },
+                    },
+                    Some(Key::Size(cols, rows)) => Request::ResizeJob { job: id.clone(), cols, rows },
+                    None => return Err(PsError::Internal("the terminal was closed".into())),
+                };
+                // Refused when typed while it ended: the next state says so, and a lost connection shows at the next event.
+                let _ = c.call::<serde_json::Value>(&ask, CALL).await;
+            }
+        }
+    };
+    Ok(code)
+}
 /// Waits until the job has a PC and runs, or ended.
 pub async fn wait_running(c: &mut Client, id: &JobId) -> Result<()> {
     let mut last = String::new();

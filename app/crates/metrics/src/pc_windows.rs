@@ -2,18 +2,22 @@
 //! `unsafe` is allowed only in the small wrappers `sys`, `pdh`, `nvml` and `awake`.
 pub use crate::awake::KeepAwake;
 use crate::{nvml, pdh::{Counter, Query}, smbios, sys, SETUP_DISK_MB};
-use ps_core::{api::SetupCheck, types::*};
+use ps_core::{api::{DiskChoice, SetupCheck}, pc::{disk_of, space_dir}, types::*};
 use std::{path::{Path, PathBuf}, time::Instant};
 
 const MIB: u64 = 1 << 20;
 const MB: u64 = 1_000_000;
 
+/// The disk with the private Ubuntu: its free space and speed count for others.
+fn space_drive() -> PathBuf {
+    space_dir().and_then(|d| d.ancestors().last().map(Path::to_path_buf)).filter(|d| d.is_absolute()).unwrap_or_else(sys::system_drive)
+}
 /// Fixed facts. Takes some milliseconds. Call it again when the network changes.
 pub fn facts() -> PcFacts {
     let bios = smbios::read();
     let gpu = sys::main_gpu();
     let net = sys::main_net();
-    let drive = sys::system_drive();
+    let drive = space_drive();
     PcFacts {
         cpu_name: sys::cpu_name(),
         cores: sys::cores(),
@@ -39,7 +43,7 @@ pub struct Meter {
     gpu: Option<Counter>, vram: Option<Counter>, energy: Option<Counter>,
     read: Option<Counter>, write: Option<Counter>,
     gpu_id: Option<sys::Gpu>, nv: Option<nvml::Nvml>,
-    drive: PathBuf, cpu: Option<sys::CpuTimes>, net: Option<(Instant, sys::NetTotals)>,
+    drive: PathBuf, there: bool, cpu: Option<sys::CpuTimes>, net: Option<(Instant, sys::NetTotals)>,
 }
 impl Default for Meter { fn default() -> Self { Self::new() } }
 impl Meter {
@@ -47,7 +51,8 @@ impl Meter {
     pub fn new() -> Self {
         let q = Query::open();
         let add = |path: &str| q.as_ref().and_then(|q| q.add(path));
-        let drive = sys::system_drive();
+        let drive = space_drive();
+        let there = sys::disk_space(&drive).is_some();
         let disk = drive.to_string_lossy().trim_end_matches('\\').to_string();
         let gpu_id = sys::main_gpu();
         let nv = gpu_id.as_ref().filter(|g| g.nvidia).and_then(|g| nvml::Nvml::open(&g.name));
@@ -64,7 +69,7 @@ impl Meter {
             energy: add(r"\Energy Meter(*)\Power"),
             read: add(&format!(r"\LogicalDisk({disk})\Disk Read Bytes/sec")),
             write: add(&format!(r"\LogicalDisk({disk})\Disk Write Bytes/sec")),
-            gpu_id, nv, drive, cpu: sys::cpu_times(), net: sys::net_totals().map(|n| (Instant::now(), n)), q,
+            gpu_id, nv, drive, there, cpu: sys::cpu_times(), net: sys::net_totals().map(|n| (Instant::now(), n)), q,
         };
         if let Some(q) = &m.q { q.collect(); }
         m
@@ -72,6 +77,14 @@ impl Meter {
 
     /// Call it about once a second. `cpu_shared_pct`, `ram_shared_mib` and `delay_ms` are filled by the daemon.
     pub fn read(&mut self) -> PcMetrics {
+        // The Ubuntu got its place on another disk, or that disk came back: count that one.
+        let (drive, there) = (space_drive(), sys::disk_space(&self.drive).is_some());
+        if drive != self.drive || there && !self.there {
+            let new = Self::new();
+            let old = std::mem::replace(self, new);
+            (self.cpu, self.net) = (old.cpu.or(self.cpu), old.net.or(self.net.take()));
+        }
+        self.there = there;
         if let Some(q) = &self.q { q.collect(); }
         let one = |c: &Option<Counter>| match (&self.q, c) { (Some(q), Some(c)) => q.value(c), _ => None };
         let many = |c: &Option<Counter>| match (&self.q, c) { (Some(q), Some(c)) => q.values(c), _ => vec![] };
@@ -154,12 +167,27 @@ pub fn restart_planned() -> bool {
 pub fn wsl_version() -> Option<String> {
     sys::reg_string(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Lxss\MSI", "Version")
 }
+/// The disks the user can choose from: built-in ones and the one with our own data. Most room first.
+fn disks(home: &Path) -> Vec<DiskChoice> {
+    let here = disk_of(home);
+    let mut v: Vec<_> = sys::drives().into_iter().filter_map(|d| {
+        let letter = disk_of(&d)?;
+        let is_here = here.as_ref() == Some(&letter);
+        let name = sys::built_in(&d).or_else(|| is_here.then(String::new))?;
+        let s = sys::disk_space(&d)?;
+        Some(DiskChoice { letter, name, total_mb: s.total / MB, free_mb: s.free / MB, here: is_here })
+    }).collect();
+    v.sort_by_key(|d| std::cmp::Reverse(d.free_mb));
+    v
+}
 /// Can this PC hold our Ubuntu? `ready` = everything needed is there, so InstallSpace can start now.
 pub fn check_pc() -> SetupCheck {
     let home = std::env::var_os("LOCALAPPDATA").map_or_else(sys::system_drive, PathBuf::from);
     let wsl = wsl_version().and_then(|v| v.split('.').next()?.parse::<u32>().ok()).is_some_and(|v| v >= 2);
-    let (windows_ok, virtualization, disk_free_mb) = (sys::windows_build() >= 19_041, sys::virtualization(), free_mb(&home));
-    SetupCheck { windows_ok, wsl, virtualization, disk_free_mb, ready: windows_ok && wsl && virtualization && disk_free_mb >= SETUP_DISK_MB }
+    let (windows_ok, virtualization, disk_free_mb) = (sys::windows_build() >= 19_041, sys::virtualization(), free_mb(&space_dir().unwrap_or_else(|| home.clone())));
+    let disks = disks(&home);
+    let room = disk_free_mb.max(disks.first().map_or(0, |d| d.free_mb));
+    SetupCheck { windows_ok, wsl, virtualization, disk_free_mb, ready: windows_ok && wsl && virtualization && room >= SETUP_DISK_MB, disks }
 }
 
 #[cfg(test)]
@@ -174,6 +202,13 @@ mod tests {
             ("pid_1_luid_0x0_0xa_phys_0_eng_1_engtype_copy", 30.0), ("pid_1_luid_0x0_0xb_phys_0_eng_0_engtype_3d", 90.0)]);
         assert_eq!(gpu_pct(&v, "luid_0x0_0xa_"), Some(35.0));
         assert_eq!(gpu_pct(&v, "luid_0x0_0xc_"), None);
+    }
+    #[test]
+    fn the_disk_of_the_app_is_a_choice() {
+        let v = check_pc().disks;
+        assert_eq!(v.iter().filter(|d| d.here).count(), 1, "{v:?}");
+        assert!(v.iter().all(|d| d.letter.len() == 2 && d.free_mb <= d.total_mb) && v.is_sorted_by_key(|d| std::cmp::Reverse(d.free_mb)), "{v:?}");
+        eprintln!("{v:?}, built in: {:?}", sys::built_in(&space_drive()));
     }
     #[test]
     fn watts_only_from_the_package() {

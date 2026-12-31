@@ -62,6 +62,7 @@ impl State {
             person: self.meta.person.clone(),
             pc_name: self.meta.pc_name.clone(),
             version: VERSION.into(),
+            direct: self.direct_view(),
             borrow: self.meta.borrow,
             lend: self.meta.lend,
             paused_until: self.meta.paused_until,

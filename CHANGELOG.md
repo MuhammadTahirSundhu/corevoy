@@ -4,6 +4,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-31
+
+There is no public 0.1.8: its choice of the disk is in this version.
+
+### Added
+- Direct use of your own PCs: open a terminal, run a command, look at files and copy single files on another PC of yours, without a private space and without limits, like SSH. It is off at first and is turned on at the PC that will be used, for one PC at a time. It works only between your own PCs, never for the PC of another person.
+- While a PC is used directly, it says so and offers "Stop". Both PCs write every terminal, command and file into the history. AI agents need a permission of their own, which is off at first.
+- `voy direct PC` for the command line, and `run_direct` for AI agents. Both PCs need this version.
+- Windows: when the PC has more than one disk, the setup asks on which one the private Ubuntu goes. The disk with the most free space is suggested. The choice is made once: Corevoy never moves a finished Ubuntu.
+- If that disk is not connected or still locked, the Give power page says so and offers "Look again". Nothing is deleted, and no second Ubuntu is made.
+
+### Fixed
+- A download of Ubuntu that gets stuck reconnects by itself and continues where it stopped.
+
+### Changed
+- The checks for free space, the disk view and the clean-up look at the disk with the private Ubuntu, not always at C:.
+
+### Known limits
+- Direct use was tried between two virtual Linux PCs. Between Windows PCs it was tested only with two services on one PC, not yet between two real PCs.
+- The choice of the disk was not tested yet on a PC with a real second disk.
+
 ## [0.1.7] - 2026-12-31
 
 ### Changed
@@ -59,5 +80,8 @@ These versions were not published.
 ### 0.1.0 to 0.1.2 - 2026-12-26
 - First versions for Windows: pairing, groups, jobs in a private Ubuntu, files with versions and review, limits for sharing, log, window and command line.
 
-[Unreleased]: https://github.com/MuhammadTahirSundhu/corevoy/compare/v0.1.5...dev
+[Unreleased]: https://github.com/MuhammadTahirSundhu/corevoy/compare/v0.1.9...dev
+[0.1.9]: https://github.com/MuhammadTahirSundhu/corevoy/releases/tag/v0.1.9
+[0.1.7]: https://github.com/MuhammadTahirSundhu/corevoy/releases/tag/v0.1.7
+[0.1.6]: https://github.com/MuhammadTahirSundhu/corevoy/releases/tag/v0.1.6
 [0.1.5]: https://github.com/MuhammadTahirSundhu/corevoy/releases/tag/v0.1.5

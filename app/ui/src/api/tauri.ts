@@ -17,6 +17,7 @@ export function tauriTransport(): Transport {
       if (waiting) on(waiting);
     },
     pickFolder: () => invoke<string | null>('pick_folder'),
+    pickFile: () => invoke<string | null>('pick_file'),
     openInstalledApps: () => invoke('open_installed_apps'),
   };
 }

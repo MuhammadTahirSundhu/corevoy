@@ -1,5 +1,6 @@
 //! Reusable parts of `voy`: the client for the local connection to the background program and the Claude Code hook.
 pub mod client;
+pub mod direct;
 pub mod agents;
 pub mod heavy;
 pub mod hook;

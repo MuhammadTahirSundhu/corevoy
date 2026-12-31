@@ -141,8 +141,9 @@ pub fn disk_space(folder: &Path) -> Option<Amount> {
     unsafe { GetDiskFreeSpaceExW(&HSTRING::from(folder), Some(&mut free), Some(&mut total), None) }.ok()?;
     Some(Amount { total, free })
 }
-/// "NVMe SSD", "SSD" or "HDD". Opens the drive without read or write rights, so no administrator is needed.
-pub fn disk_kind(drive: &Path) -> Option<String> {
+/// How the drive is connected (STORAGE_BUS_TYPE), and if it spins. Opens it without read or write rights,
+/// so no administrator is needed.
+fn storage(drive: &Path) -> Option<(u8, Option<bool>)> {
     let name = format!(r"\\.\{}", drive.to_string_lossy().trim_end_matches('\\'));
     // SAFETY: valid text; the handle is closed below.
     let h = unsafe { CreateFileW(&HSTRING::from(name), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None) }.ok()?;
@@ -154,11 +155,35 @@ pub fn disk_kind(drive: &Path) -> Option<String> {
         (n > 8).then_some(out)
     };
     // STORAGE_DEVICE_DESCRIPTOR.BusType at byte 28; DEVICE_SEEK_PENALTY_DESCRIPTOR.IncursSeekPenalty at byte 8.
-    let nvme = ask(0).is_some_and(|d| d[28] == BusTypeNvme.0 as u8);
+    let bus = ask(0).map_or(0, |d| d[28]);
     let spins = ask(7).map(|d| d[8] != 0);
     // SAFETY: our own handle, closed once.
     let _ = unsafe { CloseHandle(h) };
-    match (nvme, spins) { (true, _) => Some("NVMe SSD".into()), (_, Some(true)) => Some("HDD".into()), (_, Some(false)) => Some("SSD".into()), _ => None }
+    Some((bus, spins))
+}
+/// "NVMe SSD", "SSD" or "HDD".
+pub fn disk_kind(drive: &Path) -> Option<String> {
+    match storage(drive)? { (17, _) => Some("NVMe SSD".into()), (_, Some(true)) => Some("HDD".into()), (_, Some(false)) => Some("SSD".into()), _ => None }
+}
+/// SCSI, ATA, RAID, SAS, SATA, Storage Spaces, NVMe, UFS. Not USB, memory cards, network or disk files:
+/// they come and go.
+const BUILT_IN: [u8; 8] = [1, 3, 8, 10, 11, 16, 17, 19];
+/// Name of the volume, if this is a built-in disk of Windows' own kind. A locked disk is left out.
+pub fn built_in(drive: &Path) -> Option<String> {
+    let root = HSTRING::from(drive);
+    let (mut name, mut kind) = ([0u16; 261], [0u16; 32]);
+    // SAFETY: valid text ending with 0, and buffers with their true sizes.
+    unsafe {
+        if GetDriveTypeW(&root) != 3 { return None; } // DRIVE_FIXED
+        GetVolumeInformationW(&root, Some(&mut name), None, None, None, Some(&mut kind)).ok()?;
+    }
+    (matches!(text(&kind).as_str(), "NTFS" | "ReFS") && BUILT_IN.contains(&storage(drive)?.0)).then(|| text(&name))
+}
+/// `C:\`, `D:\` ...
+pub fn drives() -> Vec<PathBuf> {
+    // SAFETY: no pointers.
+    let bits = unsafe { GetLogicalDrives() };
+    (0..26u8).filter(|i| bits >> i & 1 == 1).map(|i| PathBuf::from(format!("{}:\\", (b'A' + i) as char))).collect()
 }
 
 // ---- network ----

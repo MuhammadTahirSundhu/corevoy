@@ -1,20 +1,31 @@
 //! Small wrappers around Windows calls. The only `unsafe` code of this crate.
 #![allow(unsafe_code)]
 use ps_core::types::{PsError, Result};
-use std::{ffi::c_void, ptr, time::Duration};
+use std::{
+    ffi::c_void,
+    os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
+    path::PathBuf,
+    ptr,
+    sync::atomic::{AtomicBool, Ordering::SeqCst},
+    time::Duration,
+};
 use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
 use windows_sys::Win32::{
-    Foundation::{CloseHandle, LocalFree, ERROR_FILE_NOT_FOUND, HANDLE},
+    Foundation::{LocalFree, ERROR_FILE_NOT_FOUND},
     Security::{
-        Authorization::{ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1},
+        Authorization::{ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1},
         Cryptography::{CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB},
-        GetTokenInformation, TokenUser, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER,
+        GetTokenInformation, TokenElevation, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_ELEVATION, TOKEN_QUERY,
     },
+    Storage::FileSystem::GetLogicalDrives,
     System::{
+        Com::CoTaskMemFree,
+        JobObjects::*,
         Registry::{RegDeleteKeyValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ},
         SystemInformation::GetLocalTime,
-        Threading::{GetCurrentProcess, OpenProcessToken},
+        Threading::{GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_SET_QUOTA, PROCESS_TERMINATE},
     },
+    UI::Shell::{FOLDERID_Downloads, SHGetKnownFolderPath},
 };
 
 fn os(what: &str) -> PsError {
@@ -122,7 +133,7 @@ unsafe impl Sync for OnlyMe {}
 impl OnlyMe {
     fn new() -> Result<Self> {
         // Protected list (no inheritance), only our user id; programs with low integrity are kept out.
-        let sddl = wide(&format!("D:P(A;;GA;;;{})S:(ML;;NWNR;;;ME)", user_sid()?));
+        let sddl = wide(&format!("D:P(A;;GA;;;{})S:(ML;;NWNR;;;ME)", ps_box::user_sid()?));
         let mut sd: PSECURITY_DESCRIPTOR = ptr::null_mut();
         // SAFETY: `sddl` ends with a zero; `sd` is allocated by Windows and freed in Drop.
         if unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.as_ptr(), SDDL_REVISION_1, &mut sd, ptr::null_mut()) } == 0 {
@@ -141,36 +152,6 @@ impl Drop for OnlyMe {
     fn drop(&mut self) {
         // SAFETY: allocated by ConvertStringSecurityDescriptor..., freed once.
         unsafe { LocalFree(self.sd) };
-    }
-}
-
-fn user_sid() -> Result<String> {
-    // SAFETY: the buffer is aligned for TOKEN_USER and as large as Windows was told; the token
-    // handle is closed and the string freed exactly once.
-    unsafe {
-        let mut token: HANDLE = ptr::null_mut();
-        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
-            return Err(os("read the Windows user"));
-        }
-        let mut buf = [0u64; 64];
-        let mut len = 0u32;
-        let ok = GetTokenInformation(token, TokenUser, buf.as_mut_ptr() as *mut c_void, size_of_val(&buf) as u32, &mut len);
-        CloseHandle(token);
-        if ok == 0 {
-            return Err(os("read the Windows user"));
-        }
-        let user = &*(buf.as_ptr() as *const TOKEN_USER);
-        let mut s: *mut u16 = ptr::null_mut();
-        if ConvertSidToStringSidW(user.User.Sid, &mut s) == 0 {
-            return Err(os("read the Windows user"));
-        }
-        let mut n = 0;
-        while *s.add(n) != 0 {
-            n += 1;
-        }
-        let out = String::from_utf16_lossy(std::slice::from_raw_parts(s, n));
-        LocalFree(s as *mut c_void);
-        Ok(out)
     }
 }
 
@@ -206,6 +187,90 @@ pub fn local_hour_day() -> (u8, u8) {
     (t.wHour.min(23) as u8, ((t.wDayOfWeek + 6) % 7) as u8)
 }
 
+/// A program and all it starts. They end together, also when this program dies, until `let_go`.
+pub struct Tree {
+    job: OwnedHandle,
+    gone: AtomicBool,
+}
+impl Tree {
+    pub fn of(pid: u32) -> Result<Self> {
+        // SAFETY: both handles are new and only ours; the struct is plain numbers and lives during the call.
+        unsafe {
+            let h = CreateJobObjectW(ptr::null(), ptr::null());
+            if h.is_null() {
+                return Err(os("the program cannot be watched"));
+            }
+            let t = Self { job: OwnedHandle::from_raw_handle(h), gone: AtomicBool::new(false) };
+            let p = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, 0, pid);
+            if p.is_null() {
+                return Err(os("the program ended at once"));
+            }
+            let p = OwnedHandle::from_raw_handle(p);
+            if !t.limit(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE) || AssignProcessToJobObject(h, p.as_raw_handle()) == 0 {
+                return Err(os("the program cannot be watched"));
+            }
+            Ok(t)
+        }
+    }
+    fn limit(&self, flags: JOB_OBJECT_LIMIT) -> bool {
+        // SAFETY: our own open handle; the struct is plain numbers and lives during the call.
+        unsafe {
+            let mut i: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+            i.BasicLimitInformation.LimitFlags = flags;
+            SetInformationJobObject(self.job.as_raw_handle(), JobObjectExtendedLimitInformation, (&raw const i).cast(), size_of_val(&i) as u32) != 0
+        }
+    }
+    /// It ended by itself: what it left running may stay.
+    pub fn let_go(&self) {
+        self.gone.store(true, SeqCst);
+        self.limit(0);
+    }
+    pub fn end(&self) {
+        if !self.gone.load(SeqCst) {
+            // SAFETY: our own open handle.
+            unsafe { TerminateJobObject(self.job.as_raw_handle(), 1) };
+        }
+    }
+}
+/// No window for programs that run in the background.
+pub fn quiet(c: &mut tokio::process::Command) {
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    c.creation_flags(CREATE_NO_WINDOW);
+}
+/// Does this program have the rights of an administrator?
+pub fn is_admin() -> bool {
+    // SAFETY: the token handle is new and closed by its owner; Windows fills the plain struct.
+    unsafe {
+        let mut h = ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut h) == 0 {
+            return true;
+        }
+        let h = OwnedHandle::from_raw_handle(h);
+        let (mut e, mut n) = (TOKEN_ELEVATION { TokenIsElevated: 0 }, 0u32);
+        let ok = GetTokenInformation(h.as_raw_handle(), TokenElevation, (&raw mut e).cast(), size_of::<TOKEN_ELEVATION>() as u32, &mut n);
+        ok == 0 || e.TokenIsElevated != 0
+    }
+}
+pub fn downloads() -> Option<PathBuf> {
+    // SAFETY: Windows allocates the text, which ends with a zero; it is copied and freed once.
+    unsafe {
+        let mut p = ptr::null_mut();
+        let rc = SHGetKnownFolderPath(&FOLDERID_Downloads, 0, ptr::null_mut(), &mut p);
+        let v = (rc == 0 && !p.is_null()).then(|| {
+            let n = (0..).take_while(|i| *p.add(*i) != 0).count();
+            PathBuf::from(String::from_utf16_lossy(std::slice::from_raw_parts(p, n)))
+        });
+        CoTaskMemFree(p as *const c_void);
+        v
+    }
+}
+/// `C:\\`, `D:\\` and so on.
+pub fn disks() -> Vec<String> {
+    // SAFETY: no arguments.
+    let set = unsafe { GetLogicalDrives() };
+    (0..26u8).filter(|i| set & (1 << i) != 0).map(|i| format!("{}:\\", char::from(b'A' + i))).collect()
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -222,6 +287,5 @@ mod tests {
         assert!(!c.windows(6).any(|w| w == b"secret"));
         assert_eq!(unprotect(&c, b"a").unwrap(), b"secret key bytes");
         assert!(unprotect(&c, b"b").is_err());
-        assert!(user_sid().unwrap().starts_with("S-1-5-"));
     }
 }

@@ -95,7 +95,7 @@ async fn install() {
     let (tx, mut rx) = tokio::sync::mpsc::channel(64);
     let p = tokio::spawn(async move { while let Some((t, p)) = rx.recv().await { println!("{p:3} % {t}"); } });
     let t = Instant::now();
-    LocalSpaces::install(&data(), tx).await.unwrap();
+    LocalSpaces::install(&data(), None, tx).await.unwrap();
     p.await.unwrap();
     println!("install took {:.0} s", t.elapsed().as_secs_f32());
     let after = wsl(&["-l", "-v"]);
@@ -623,7 +623,7 @@ async fn whole_life() {
     let before = wsl(&["-l", "-q"]);
     let (tx, mut rx) = tokio::sync::mpsc::channel(64);
     tokio::spawn(async move { while let Some((t, p)) = rx.recv().await { println!("{p:3} % {t}"); } });
-    LocalSpaces::install(&data(), tx).await.unwrap();
+    LocalSpaces::install(&data(), None, tx).await.unwrap();
     let s = LocalSpaces::connect(&data()).await.unwrap();
     s.ready().await.unwrap();
     let (a, b) = (PeerId(format!("{}{}", new_id(), new_id())), PeerId(format!("{}{}", new_id(), new_id())));
@@ -675,6 +675,70 @@ async fn whole_life() {
     assert!(t.bad.is_empty(), "failed: {:?}", t.bad);
 }
 
+/// The Ubuntu on another disk than our own data. With one disk only: put LOCALAPPDATA on a letter made
+/// with `subst`, then C: is the other one. Needs a name of its own like `whole_life`:
+///   COREVOY_TEST_DISTRO=CorevoyDisk COREVOY_TEST_DISK=C: LOCALAPPDATA=S:\\ ... -- --ignored --nocapture other_disk
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "installs and removes a distribution of its own on another disk"]
+async fn other_disk() {
+    let (name, disk) = (distro(), std::env::var("COREVOY_TEST_DISK").unwrap());
+    let home = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap()).join("Corevoy");
+    assert!(cfg!(feature = "fake") && name != "Corevoy" && !home.join("corevoy.exe").exists(), "this would delete the real one");
+    let setup = async |disk: Option<&str>| {
+        let (tx, mut rx) = tokio::sync::mpsc::channel(64);
+        tokio::spawn(async move { while let Some((t, p)) = rx.recv().await { println!("{p:3} % {t}"); } });
+        LocalSpaces::install(&data(), disk, tx).await
+    };
+    setup(Some(&disk)).await.unwrap();
+    let dir = ps_core::pc::space_dir().unwrap();
+    let file = dir.join("ext4.vhdx");
+    println!("folder: {}", dir.display());
+    println!("{}", String::from_utf8_lossy(&Command::new("icacls.exe").arg(&dir).output().unwrap().stdout));
+    let mut t = T { s: LocalSpaces::connect(&data()).await.unwrap(), bad: vec![] };
+    t.s.ready().await.unwrap();
+    t.is("it is on the chosen disk, not next to our data", dir.starts_with(format!("{disk}\\")) && file.exists() && !home.join("wsl").exists(), dir.display());
+    let u = PeerId(format!("{}{}", new_id(), new_id()));
+    t.s.ensure(&u, &limits(2, 1024, 4096, false)).await.unwrap();
+    let (o, st) = t.sh(&u, "echo kept > ~/x; cat ~/x").await;
+    t.is("a job runs there", matches!(st, JobState::Done { .. }) && o.trim() == "kept", format!("{o} {st:?}"));
+    t.is("a second setup keeps it", setup(None).await.is_ok() && ps_core::pc::space_dir().unwrap() == dir, "");
+    t.is("the disk is not called missing", LocalSpaces::away().is_none(), "");
+
+    // As if the disk is not connected: the chosen place is on a letter that does not exist. The file itself
+    // cannot be moved away, Windows holds it as long as any other Ubuntu runs.
+    let (note, none) = (ps_core::pc::place_file().unwrap(), "Q:");
+    assert!(!std::path::Path::new("Q:\\").exists(), "this test needs a free letter Q");
+    let real = std::fs::read_to_string(&note).unwrap();
+    wsl(&["--terminate", &name]);
+    // Windows knows the place too, and both must say the same: else it would not be ours.
+    let known = |to: &str| {
+        let o = Command::new("powershell.exe").args(["-NoProfile", "-Command", "Get-ChildItem HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss | Where-Object { $_.GetValue('DistributionName') -eq $env:CV_NAME } | ForEach-Object { Set-ItemProperty $_.PSPath BasePath $env:CV_TO }"])
+            .env("CV_NAME", &name).env("CV_TO", to).output().unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    };
+    known("Q:\\Corevoy");
+    std::fs::write(&note, "Q:\\Corevoy").unwrap();
+    let (away, con, again) = (LocalSpaces::away(), LocalSpaces::connect(&data()).await.err(), setup(None).await.err());
+    std::fs::write(&note, real).unwrap();
+    known(&dir.to_string_lossy());
+    println!("missing: {away:?} | connect: {con:?} | setup: {again:?}");
+    t.is("a missing disk is noticed", away.as_deref() == Some(none) && con.is_some() && again.is_some(), "");
+    t.is("no second Ubuntu is made", file.exists() && !home.join("wsl").exists(), "");
+    t.s = LocalSpaces::connect(&data()).await.unwrap();
+    t.s.ready().await.unwrap();
+    let (o, st) = t.sh(&u, "cat ~/x").await;
+    t.is("it comes back with its files", matches!(st, JobState::Done { .. }) && o.trim() == "kept", format!("{o} {st:?}"));
+
+    std::fs::write(dir.join("not-ours.txt"), "x").unwrap();
+    LocalSpaces::remove(&data()).await.unwrap();
+    t.is("only our files are deleted there", !file.exists() && dir.join("not-ours.txt").exists(), "");
+    std::fs::remove_file(dir.join("not-ours.txt")).unwrap();
+    std::fs::remove_dir(&dir).unwrap();
+    t.is("the choice is forgotten", ps_core::pc::space_dir().unwrap() == home.join("wsl"), "");
+    assert!(!wsl(&["-l", "-q"]).lines().any(|l| l.trim() == name), "ours must go");
+    assert!(t.bad.is_empty(), "failed: {:?}", t.bad);
+}
+
 /// An Ubuntu from before the databases (setup 2) gets the new programs while its spaces stay, also
 /// with a job in the middle. Needs a name of its own like `whole_life`, and deletes everything at the end.
 #[tokio::test(flavor = "multi_thread")]
@@ -687,7 +751,7 @@ async fn newer() {
         let (tx, mut rx) = tokio::sync::mpsc::channel(64);
         tokio::spawn(async move { while let Some((t, p)) = rx.recv().await { println!("{p:3} % {t}"); } });
         let i = Instant::now();
-        LocalSpaces::install(&data(), tx).await.unwrap();
+        LocalSpaces::install(&data(), None, tx).await.unwrap();
         println!("INFO | set up in {:.0} s, {} MB in use", i.elapsed().as_secs_f32(), root("df --output=used -B1M / | tail -1").trim());
         let s = LocalSpaces::connect(&data()).await.unwrap();
         s.ready().await.unwrap();

@@ -59,7 +59,8 @@ export type Dialog =
   | { d: 'recoveryShown'; code: string; group: GroupId } | { d: 'recovery' } | { d: 'person'; peer: PeerId } | { d: 'fair' } | { d: 'where' } | { d: 'hours' }
   | { d: 'keep' } | { d: 'disk' } | { d: 'pause' } | { d: 'plan' } | { d: 'privacy' } | { d: 'updates' } | { d: 'remove' } | { d: 'how'; tab?: number }
   | { d: 'pc'; peer: PeerId } | { d: 'alert'; key: string; alert: Alert } | { d: 'todos' } | { d: 'claude' } | { d: 'terms' }
-  | { d: 'profile' } | { d: 'relay' } | { d: 'receipt'; job: JobId } | { d: 'week' };
+  | { d: 'profile' } | { d: 'relay' } | { d: 'receipt'; job: JobId } | { d: 'week' }
+  | { d: 'directOn' } | { d: 'directNow' } | { d: 'direct'; peer: PeerId } | { d: 'directTerm'; peer: PeerId; id: JobId } | { d: 'directRun'; peer: PeerId } | { d: 'directFiles'; peer: PeerId; path: string };
 export interface Toast { id: number; text: string; bad?: boolean; undo?: () => Promise<void> }
 export interface Ui {
   screen: Screen; dialog: Dialog | null; toast: Toast | null;
@@ -97,7 +98,7 @@ type Memory = {
   commands: Record<string, string>;
   /** "peer:tool" where the person has agreed to sign in once. */
   /** How far the first start is. */
-  setup: { step: string; role: 'borrow' | 'lend' | 'both'; group: 'new' | 'code' } | null;
+  setup: { step: string; role: 'borrow' | 'lend' | 'both'; group: 'new' | 'code'; disk?: string } | null;
   setupDone: boolean;
 };
 const EMPTY: Memory = { commands: {}, setup: null, setupDone: false };

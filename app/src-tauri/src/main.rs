@@ -75,6 +75,16 @@ async fn pick_folder(app: AppHandle) -> Option<String> {
     Some(rx.await.ok()??.into_path().ok()?.to_string_lossy().into_owned())
 }
 #[tauri::command]
+async fn pick_file(app: AppHandle) -> Option<String> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let mut d = app.dialog().file();
+    if let Some(w) = app.get_webview_window("main") {
+        d = d.set_parent(&w);
+    }
+    d.pick_file(move |p| { let _ = tx.send(p); });
+    Some(rx.await.ok()??.into_path().ok()?.to_string_lossy().into_owned())
+}
+#[tauri::command]
 fn open_installed_apps() -> Result<(), PsError> {
     os::installed_apps().map_err(|e| PsError::Internal(e.to_string()))
 }
@@ -140,7 +150,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .manage(app)
-        .invoke_handler(tauri::generate_handler![call, line_open, take_link, pick_folder, open_installed_apps])
+        .invoke_handler(tauri::generate_handler![call, line_open, take_link, pick_folder, pick_file, open_installed_apps])
         .setup(move |app| {
             let h = app.handle().clone();
             let (mut w, name) = (WebviewWindowBuilder::new(app, "main", WebviewUrl::default()), &h.package_info().name);

@@ -50,6 +50,30 @@ pub enum PeerRequest {
     /// Jobs of the caller wait and could run here: what the next one needs, and the threads of all
     /// together. `None` = nothing waits any more. Said again every few seconds. Reply `Turn`.
     Waiting { next: Option<Power>, threads: u32 },
+    /// Use this PC directly, without a space: only for a PC of the same person that was chosen here.
+    Direct { /** An AI agent asks, not a person. */ agent: bool, ask: DirectAsk },
+}
+/// One thing at a time, like SSH. Paths are those of the PC that is asked. Reply `Direct`.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub enum DirectAsk {
+    /// May I, and as whom?
+    Hello,
+    /// After the reply `Go`: `StreamFrame`s both ways. `None` = a terminal. `size` = (columns, rows) of the terminal.
+    /// Without `input` the command gets none.
+    Run { command: Option<String>, folder: Option<String>, size: (u16, u16), input: bool },
+    /// `None` = the home folder. An empty path = the disks (Windows).
+    List { path: Option<String> },
+    /// After the reply `File`: the raw bytes.
+    Get { path: String },
+    /// After the reply `Go`: the raw bytes. Then the reply `Done`. `Exists` = the name is taken and nothing was changed.
+    Put { folder: String, name: String, size: u64, replace: bool },
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub enum DirectReply {
+    Hello(crate::api::DirectHello),
+    Folder(crate::api::DirectFolder),
+    File { size: u64 },
+    Go, Done, Exists,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[allow(clippy::large_enum_variant)] // short-lived, never kept in lists
@@ -64,6 +88,7 @@ pub enum PeerReply {
     Have(Vec<u64>),
     /// Why the caller still waits, if others are the reason.
     Turn(Option<String>),
+    Direct(DirectReply),
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Live { pub metrics: PcMetrics, pub offer: Offer, pub jobs: Vec<SharedJob> }

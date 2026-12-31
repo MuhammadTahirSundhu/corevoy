@@ -49,7 +49,7 @@ export const giver = (v: StateView, j: JobView) => (j.sharer === v.me ? 'you' : 
 export const userName = (v: StateView, j: JobView) => (j.user === v.me ? 'You' : j.user_name || 'Someone');
 
 /** Give power is on, but the closed place for the jobs is not there. Nobody can use this PC then. */
-export const notReady = (v: StateView) => v.lend && !v.paused && ['missing', 'installing', 'needs_restart', 'failed'].includes(v.setup.state);
+export const notReady = (v: StateView) => v.lend && !v.paused && ['missing', 'installing', 'needs_restart', 'failed', 'disk_away'].includes(v.setup.state);
 export const giving = (v: StateView) => v.lend && !v.paused && !notReady(v);
 /** Can I start jobs there now? */
 export const usable = (v: StateView, p: PcView) => p.peer !== v.me && p.online && p.offer.sharing;

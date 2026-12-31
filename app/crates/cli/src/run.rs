@@ -32,9 +32,9 @@ pub async fn project(c: &mut Client, s: &StateView, named: Option<&Path>) -> Res
     crate::project_of(&s.projects, &full).map(|(p, sub)| (p.id.clone(), sub)).ok_or_else(|| PsError::Internal("the project was not added".into()))
 }
 
-fn say(json: bool, text: &str) { if !json { eprintln!("[Corevoy] {text}"); } }
+pub(crate) fn say(json: bool, text: &str) { if !json { eprintln!("[Corevoy] {text}"); } }
 /// false = nobody reads our output any more (for example `| head`).
-fn put(o: &OutputEvent, text: &str, json: bool) -> bool {
+pub(crate) fn put(o: &OutputEvent, text: &str, json: bool) -> bool {
     if text.is_empty() { return true; }
     let r = if json {
         let mut out = std::io::stdout().lock();

@@ -1,7 +1,7 @@
-import { APPROVE, LINUX, SPACE, SPACE_NAME, SYSTEM } from '../lib/system';
+import { APPROVE, diskAway, LINUX, SPACE, SPACE_NAME, SYSTEM } from '../lib/system';
 import { useEffect, useState } from 'react';
 import { call } from '../api/api';
-import type { DiskView, PcMetrics, PcView, PeerId, Time } from '../api/types';
+import type { DiskChoice, DiskView, PcMetrics, PcView, PeerId, Time } from '../api/types';
 import { active, and, artOf, giving, lent, myPc, oldEntry, pcOf, title, uniq } from '../lib/model';
 import { how, whyOff } from '../lib/far';
 import { TIPS } from '../lib/tips';
@@ -11,6 +11,7 @@ import { daysLeft, endOfDay, nextSunday, now, until, when } from '../lib/time';
 import { Avatar, Face, Pc } from '../parts/art';
 import { Button, Key, Pager, Range, Seg, Switch, useDraft, usePages } from '../parts/controls';
 import { Title } from '../parts/DialogFrame';
+import { byRoom, Disks } from '../parts/Disks';
 import { Icon } from '../parts/Icon';
 import { Plot } from '../parts/meters';
 import { groupOf, ownersOf, removedOf, roleOf } from '../screens/People';
@@ -48,18 +49,28 @@ export function PcDetails({ peer }: { peer: PeerId }) {
         <Tile peer={peer} icon="awake" name="Heat and power" tip={`${TIPS.m_tmp} ${TIPS.m_pow}`} pick={(m) => ({ big: celsius(m.cpu_c), own: share(m.cpu_c, 100), sub: ['CPU slows down near 95 °C', `Power use ${watt(m.power_w)}`, m.battery_pct === null ? 'On mains power' : `Battery ${m.battery_pct} %, ${m.on_battery ? 'not plugged in' : 'plugged in'}`] })} />
       </div>
       {whyOff(pc) ? <Why pc={pc} /> : <div className="row2"><Plot peer={peer} owner={here || pc.mine ? 'You' : pc.person} color="give" /></div>}
-      <div className="row">{here && <Button run={() => open({ d: 'disk' })} tip={TIPS.disk}>Clean disk</Button>}{!here && !pc.mine && <Button run={() => agree(peer, !pc.agreed)} tip={pc.agreed ? TIPS.disagree : TIPS.agree}>{pc.agreed ? 'Send nothing new here' : 'Let my projects go here'}</Button>}<Button className="go" run={shut} tip={TIPS.close}>Close</Button></div>
+      <div className="row">{here && <Button run={() => open({ d: 'disk' })} tip={TIPS.disk}>Clean disk</Button>}{here && <Button run={() => open({ d: v.direct.allowed ? 'directNow' : 'directOn' })} tip="Another PC of yours can use this whole PC, without a private space.">Direct use</Button>}{!here && pc.mine && <Button run={() => open({ d: 'direct', peer })} tip="Terminal, files and programs of that PC, without limits.">Use the whole PC</Button>}{!here && !pc.mine && <Button run={() => agree(peer, !pc.agreed)} tip={pc.agreed ? TIPS.disagree : TIPS.agree}>{pc.agreed ? 'Send nothing new here' : 'Let my projects go here'}</Button>}<Button className="go" run={shut} tip={TIPS.close}>Close</Button></div>
     </>
   );
 }
 export function Where() {
-  const v = useApp((s) => s), s = v.setup, ready = s.state === 'ready', busy = s.state === 'installing';
+  const v = useApp((s) => s), s = v.setup, ready = s.state === 'ready', busy = s.state === 'installing', [list, setList] = useState<DiskChoice[]>([]), [drive, setDrive] = useState('');
+  const install = async () => {
+    const l = byRoom(await call('check_pc'));
+    if (l.length > 1) { setDrive(l[0]?.letter ?? ''); setList(l); } else await call('install_space');
+  };
+  if (list.length > 1) return (
+    <>
+      <Title>Which disk should others use?</Title><Disks list={list} chosen={drive} choose={setDrive} />
+      <div className="row"><Button run={() => setList([])} tip={TIPS.back}>Back</Button><Button className="go" run={async () => { await call('install_space_on', { disk: drive }); setList([]); }} tip={`Installs the ${SPACE}. ${APPROVE}`}>Install</Button></div>
+    </>
+  );
   return (
     <>
       <Title>Where may others work?</Title><WherePictures />
-      <p className="soft">{ready ? LINUX ? 'Ready. Others cannot see your files.' : `Installed, version ${s.space_version}. It is separate from any Ubuntu of your own.` : busy ? `${s.step}, ${s.pct} %` : s.state === 'needs_restart' ? `Restart ${SYSTEM} once, then sharing can start.` : s.state === 'failed' ? s.message : s.state === 'missing' && !s.disk_ok ? `This PC has less than 15 GB free. Make room first, then install the ${SPACE}.` : `The ${SPACE} is not installed yet. It needs about 3 GB of disk, more with projects.`}</p>
+      <p className="soft">{ready ? LINUX ? 'Ready. Others cannot see your files.' : `Installed, version ${s.space_version}. It is separate from any Ubuntu of your own.` : busy ? `${s.step}, ${s.pct} %` : s.state === 'needs_restart' ? `Restart ${SYSTEM} once, then sharing can start.` : s.state === 'failed' ? s.message : s.state === 'disk_away' ? diskAway(s.disk) : s.state === 'missing' && !s.disk_ok ? `This PC has less than 15 GB free. Make room first, then install the ${SPACE}.` : `The ${SPACE} is not installed yet. It needs about 3 GB of disk, more with projects.`}</p>
       {busy && <div className="load" role="progressbar" aria-label="Installing" aria-valuenow={s.pct} aria-valuemin={0} aria-valuemax={100}><u style={{ transform: `scaleX(${s.pct / 100})` }} /></div>}
-      <div className="row">{!ready && !busy && s.state !== 'needs_restart' && <Button className="go" run={() => call('install_space')} tip={`Installs the ${SPACE}. ${APPROVE}`}>Install</Button>}<Close /></div>
+      <div className="row">{s.state === 'disk_away' ? <Button className="go" run={() => call('install_space')} tip={TIPS.lookAgain}>Look again</Button> : !ready && !busy && s.state !== 'needs_restart' && <Button className="go" run={install} tip={`Installs the ${SPACE}. ${APPROVE}`}>Install</Button>}<Close /></div>
     </>
   );
 }

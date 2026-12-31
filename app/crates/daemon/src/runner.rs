@@ -562,11 +562,11 @@ impl Run<'_> {
                 }
                 Ok(s) if s.ended() => {
                     if self.more(&s, &r) {
-                        self.show("\n[Corevoy: the last part of the output could not be fetched]\n".into(), true).await?;
+                        self.app.show(&self.id, "\n[Corevoy: the last part of the output could not be fetched]\n".into(), true).await?;
                     }
                     let rest = [(out.out.end(), false), (out.err.end(), true)];
                     for (text, err) in rest {
-                        self.show(text, err).await?;
+                        self.app.show(&self.id, text, err).await?;
                     }
                     return Ok(match (s, self.stop.is_cancelled()) {
                         (JobState::Stopped { .. } | JobState::Failed { exit_code: None, .. }, true) => JobState::Stopped { message: "You stopped it".into() },
@@ -666,16 +666,16 @@ impl Run<'_> {
                 StreamFrame::Out(b) => {
                     out.file.add(&b)?;
                     let text = out.out.push(&b);
-                    self.show(text, false).await?;
+                    self.app.show(&self.id, text, false).await?;
                 }
                 StreamFrame::Err(b) => {
                     out.file.add(&b)?;
                     let text = out.err.push(&b);
-                    self.show(text, true).await?;
+                    self.app.show(&self.id, text, true).await?;
                 }
                 StreamFrame::Skipped(n) => {
                     out.file.skip(n)?;
-                    self.show(format!("\n[Corevoy: {n} bytes of older output are no longer there]\n"), false).await?;
+                    self.app.show(&self.id, format!("\n[Corevoy: {n} bytes of older output are no longer there]\n"), false).await?;
                 }
                 StreamFrame::Exit(_) => return Ok(true),
                 StreamFrame::State(s) if s.ended() => return Ok(true),
@@ -683,31 +683,6 @@ impl Run<'_> {
             }
         }
     }
-    /// To the windows, in order. Slows down for a slow reader, and drops it if it stands still.
-    async fn show(&self, text: String, err: bool) -> Result<()> {
-        if text.is_empty() {
-            return Ok(());
-        }
-        let id = self.id.clone();
-        let mut ok = self.app.hub.read(move |s| Ok(s.output(&id, text, err))).await?;
-        let start = Instant::now();
-        while !ok {
-            sleep(Duration::from_millis(20)).await;
-            let late = start.elapsed() > Duration::from_secs(10);
-            ok = self
-                .app
-                .hub
-                .read(move |s| {
-                    if late {
-                        s.drop_slow();
-                    }
-                    Ok(late || !s.clients.values().any(|c| c.subscribed && c.slow()))
-                })
-                .await?;
-        }
-        Ok(())
-    }
-
     // ---- after it ended
     async fn collect(&self, mut outcome: JobState) -> Step<JobState> {
         let o = outcome.clone();

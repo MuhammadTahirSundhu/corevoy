@@ -21,8 +21,10 @@ export function Tooltip() {
       const q = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
       const x = Math.max(8, Math.min(innerWidth - w - 8, q.left + q.width / 2 - w / 2));
       const y = q.top - h - 10 > 4 ? q.top - h - 10 : Math.min(innerHeight - h - 8, q.bottom + 10);
-      tip.style.left = `${x}px`;
-      tip.style.top = `${y}px`;
+      // In a list the next row must stay readable: beside it, if there is room.
+      const beside = el.hasAttribute('data-beside') && q.right + 10 + w <= innerWidth - 8;
+      tip.style.left = `${beside ? q.right + 10 : x}px`;
+      tip.style.top = `${beside ? q.top + q.height / 2 - h / 2 : y}px`;
       el.setAttribute('aria-describedby', 'tip');
     };
     const plan = (e: globalThis.Event, ms: number) => {

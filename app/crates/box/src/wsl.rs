@@ -1,7 +1,7 @@
 //! Our own Ubuntu in WSL: a separate distribution named `Corevoy`. No other distribution, no
 //! `.wslconfig` and no `wsl --shutdown` here, ever: every call names our distribution.
 use crate::{client::{hello, wipe, Link, Progress}, disk};
-use ps_core::types::*;
+use ps_core::{pc::{disk_of, place_file, space_dir}, types::*};
 use ps_guest::{mux::Mux, proto::*};
 use std::{path::{Path, PathBuf}, process::Stdio, time::Duration};
 use tokio::{io::{AsyncBufReadExt, AsyncWriteExt, BufReader}, process::Command, sync::Mutex, time::{sleep, timeout}};
@@ -85,7 +85,63 @@ pub async fn registered() -> Result<bool> {
     // With no distribution at all, wsl.exe answers with an error code.
     match wsl(&["--list", "--quiet"], 30).await { Ok(s) => Ok(s.lines().any(|l| l.trim() == distro())), Err(e @ (PsError::NotFound(_) | PsError::NotReady(_))) => Err(e), Err(_) => Ok(false) }
 }
-fn home() -> Result<PathBuf> { std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("Corevoy")).ok_or_else(|| int("LOCALAPPDATA is not set")) }
+/// The folder of our Ubuntu next to our own data. Used if no other disk was chosen.
+fn home() -> Result<PathBuf> { ps_core::pc::data_root().map(|d| d.join("wsl")).ok_or_else(|| int("LOCALAPPDATA is not set")) }
+/// The folder of our Ubuntu.
+fn place() -> Result<PathBuf> { space_dir().ok_or_else(|| int("LOCALAPPDATA is not set")) }
+const DISK_FILE: &str = "ext4.vhdx";
+
+/// The folder for a new Ubuntu. On another disk it is a new folder in the root that only this user
+/// can open, and we remember it before anything is put there.
+fn choose(disk: Option<&str>) -> Result<PathBuf> {
+    let (home, now) = (home()?, place()?);
+    let here = disk_of(&home);
+    let want = match disk {
+        Some(d) => Some(d.to_ascii_uppercase()),
+        // A disk from an earlier try that is gone now: nothing of ours is needed from it.
+        None if now.ancestors().last().is_some_and(Path::exists) => disk_of(&now),
+        None => here.clone(),
+    };
+    if want == disk_of(&now) {
+        if now == home { std::fs::create_dir_all(&now).map_err(int)?; } else { disk::private_folder(&now)?; }
+        return Ok(now);
+    }
+    if now != home { let _ = clear(&now); }
+    let record = place_file().ok_or_else(|| int("LOCALAPPDATA is not set"))?;
+    if want == here {
+        forget(&record)?;
+        std::fs::create_dir_all(&home).map_err(int)?;
+        return Ok(home);
+    }
+    let letter = want.filter(|w| w.len() == 2 && disk_of(Path::new(w)).as_ref() == Some(w)).ok_or_else(|| PsError::BadInput("This is not a disk of this PC.".into()))?;
+    for n in 1..100 {
+        let p = PathBuf::from(if n == 1 { format!("{letter}\\Corevoy") } else { format!("{letter}\\Corevoy-{n}") });
+        if !disk::private_folder(&p)? { continue; }
+        let new = record.with_extension("new");
+        let written = std::fs::write(&new, p.to_string_lossy().as_bytes()).and_then(|()| std::fs::rename(&new, &record));
+        if let Err(e) = written { let _ = std::fs::remove_dir(&p); return Err(int(e)); }
+        return Ok(p);
+    }
+    Err(PsError::NotAllowed(format!("There are too many folders named Corevoy on {letter}")))
+}
+fn forget(file: &Path) -> Result<()> {
+    match std::fs::remove_file(file) { Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(int(e)), _ => Ok(()) }
+}
+/// Deletes what WSL puts into our folder on another disk. Anything else that is there stays, with the folder.
+fn clear(dir: &Path) -> Result<()> {
+    forget(&dir.join(DISK_FILE))?;
+    forget(&dir.join("shortcut.ico"))?;
+    let _ = std::fs::remove_dir(dir);
+    Ok(())
+}
+/// The letter of the disk with our Ubuntu, if the Ubuntu is not there now: not connected, or locked.
+pub fn away() -> Option<String> {
+    let p = place().ok()?;
+    (p != home().ok()? && ours() && !p.join(DISK_FILE).exists()).then(|| disk_of(&p))?
+}
+fn gone(disk: &str) -> PsError {
+    PsError::NotReady(format!("Disk {disk} with the private Ubuntu is not here. Connect or unlock it. Until then others cannot use this PC. Nothing is deleted."))
+}
 
 async fn upload() -> Result<()> {
     if GUEST.is_empty() { return Err(PsError::NotReady("This build does not contain the Linux helper.".into())); }
@@ -121,8 +177,11 @@ async fn download(dir: &Path, progress: &Progress) -> Result<PathBuf> {
     if size(&file) == IMAGE_BYTES && sha_file(&file).await? == IMAGE_SHA256 { return Ok(file); }
     for go in 0..2 {
         if size(&part) > IMAGE_BYTES { let _ = std::fs::remove_file(&part); }
-        if size(&part) < IMAGE_BYTES {
-            let mut c = system("curl.exe").args(["--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--proto-redir", "=https", "--retry", "5", "--retry-delay", "3", "--connect-timeout", "30", "--speed-limit", "1000", "--speed-time", "60",
+        let mut idle = 0;
+        while size(&part) < IMAGE_BYTES {
+            let before = size(&part);
+            // A connection that got very slow is ended: a new one is often fast again, and continues the file.
+            let mut c = system("curl.exe").args(["--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--proto-redir", "=https", "--connect-timeout", "30", "--speed-limit", "30000", "--speed-time", "30",
                 "--max-filesize", &IMAGE_BYTES.to_string(), "--continue-at", "-", "--output"]).arg(&part).arg(IMAGE_URL).stdout(Stdio::null()).spawn().map_err(int)?;
             let st = loop {
                 tokio::select! {
@@ -133,7 +192,10 @@ async fn download(dir: &Path, progress: &Progress) -> Result<PathBuf> {
                     }
                 }
             };
-            if !st.success() { return Err(PsError::NotReachable("Ubuntu could not be downloaded. Check the internet connection and try again; it continues where it stopped.".into())); }
+            if st.success() { break; }
+            idle = if size(&part) > before { 0 } else { idle + 1 };
+            if idle < 5 { sleep(Duration::from_secs(3)).await; }
+            else { return Err(PsError::NotReachable("Ubuntu could not be downloaded. Check the internet connection and try again; it continues where it stopped.".into())); }
         }
         let _ = progress.send(("Checking the download".into(), 36)).await;
         if sha_file(&part).await? == IMAGE_SHA256 { std::fs::rename(&part, &file).map_err(int)?; return Ok(file); }
@@ -146,10 +208,11 @@ async fn download(dir: &Path, progress: &Progress) -> Result<PathBuf> {
 static SETUP: Mutex<()> = Mutex::const_new(());
 
 /// Installs or updates. Can be run again after any stop: finished steps are skipped.
-pub async fn install(data: &Path, progress: Progress) -> Result<()> {
+pub async fn install(data: &Path, disk: Option<&str>, progress: Progress) -> Result<()> {
     let Ok(_one) = SETUP.try_lock() else { return Err(PsError::NotReady("The setup is running already.".into())) };
     let say = async |t: &str, p: u8| { let _ = progress.send((t.to_string(), p)).await; };
     if GUEST.is_empty() { return Err(PsError::NotReady("This build does not contain the Linux helper.".into())); }
+    if let Some(d) = away() { return Err(gone(&d)); }
     say("Checking Windows", 1).await;
     if wsl(&["--version"], 60).await.is_err() {
         say("Windows asks for your approval to install WSL", 2).await;
@@ -160,10 +223,9 @@ pub async fn install(data: &Path, progress: Progress) -> Result<()> {
     if !registered().await? {
         let image = download(&data.join("download"), &progress).await?;
         say("Creating the private Ubuntu", 40).await;
-        let dir = home()?.join("wsl");
+        let dir = choose(disk)?;
         // A disk without a registration is left over from an import that was cut off.
-        let _ = std::fs::remove_file(dir.join("ext4.vhdx"));
-        std::fs::create_dir_all(&dir).map_err(int)?;
+        let _ = std::fs::remove_file(dir.join(DISK_FILE));
         let (d, i) = (dir.to_string_lossy().into_owned(), image.to_string_lossy().into_owned());
         if let Err(e) = wsl(&["--import", distro(), &d, &i, "--version", "2"], 900).await {
             return Err(if e.to_string().contains("HYPERV") || e.to_string().contains("VIRTUAL") || e.to_string().contains("0x80370102") { PsError::NotReady("Virtualization is off. Switch it on in the PC's firmware (BIOS), restart the PC, then start the setup again.".into()) } else { e });
@@ -196,18 +258,17 @@ pub async fn install(data: &Path, progress: Progress) -> Result<()> {
     Ok(())
 }
 /// Is the distribution with our name really ours? Somebody could have made one with the same name.
-fn ours(home: &Path) -> bool {
-    let low = |p: &Path| p.to_string_lossy().to_lowercase();
-    disk::place_of(distro()).is_some_and(|p| low(&p) == low(&home.join("wsl")))
+fn ours() -> bool {
+    let low = |p: PathBuf| p.to_string_lossy().to_lowercase();
+    disk::place_of(distro()).map(low).is_some_and(|p| Some(p) == space_dir().map(low))
 }
 /// Deletes our Ubuntu with all spaces in it, and what was downloaded for it.
 pub async fn remove(data: &Path) -> Result<()> {
     let Ok(_one) = SETUP.try_lock() else { return Err(PsError::NotReady("The setup is running.".into())) };
-    let home = home()?;
-    if ours(&home) {
+    if ours() {
         let _ = wsl(&["--terminate", distro()], 60).await;
         let first = wsl(&["--unregister", distro()], 300).await;
-        if ours(&home) {
+        if ours() {
             tracing::warn!("removing the Ubuntu again: {first:?}");
             sleep(Duration::from_secs(5)).await;
             wsl(&["--unregister", distro()], 300).await?;
@@ -217,7 +278,14 @@ pub async fn remove(data: &Path) -> Result<()> {
     if let Some(d) = std::env::var_os("APPDATA") {
         let _ = std::fs::remove_dir(Path::new(&d).join("Microsoft/Windows/Start Menu/Programs").join(distro()));
     }
-    wipe(&home.join("wsl")).await?;
+    let (home, place) = (home()?, place()?);
+    if place != home {
+        // WSL lets go of the file a moment later.
+        for _ in 0..20 { if clear(&place).is_ok() { break; } sleep(Duration::from_millis(500)).await; }
+        clear(&place)?;
+        if let Some(f) = place_file() { forget(&f)?; }
+    }
+    wipe(&home).await?;
     wipe(&data.join("download")).await
 }
 
@@ -225,28 +293,29 @@ pub async fn remove(data: &Path) -> Result<()> {
 /// Ubuntu to give space back? Not while another Ubuntu runs: then Windows keeps the file in use.
 pub async fn wasteful() -> Result<bool> {
     let running = wsl(&["--list", "--running", "--quiet"], 30).await?;
-    if running.lines().map(str::trim).any(|l| !l.is_empty() && l != distro()) || !ours(&home()?) { return Ok(false); }
+    if running.lines().map(str::trim).any(|l| !l.is_empty() && l != distro()) || !ours() { return Ok(false); }
     let used = inside(&["/usr/bin/df", "--output=used", "--block-size=1M", "/"], None, 60).await?;
     let used: u64 = used.lines().last().and_then(|l| l.trim().parse().ok()).ok_or_else(|| int("df gave no number"))?;
-    let file = std::fs::metadata(home()?.join("wsl").join("ext4.vhdx")).map_err(int)?.len() / 1_048_576;
+    let file = std::fs::metadata(place()?.join(DISK_FILE)).map_err(int)?.len() / 1_048_576;
     Ok(file.saturating_sub(used) >= 2048)
 }
 pub async fn rest() -> Result<bool> {
     let Ok(_one) = SETUP.try_lock() else { return Ok(false) };
-    if !ours(&home()?) { return Ok(true); }
+    if !ours() { return Ok(true); }
     // Without this the file system does not tell which parts are empty.
     inside(&["/usr/sbin/fstrim", "/"], None, 300).await?;
     wsl(&["--terminate", distro()], 60).await?;
     shrink().await
 }
 pub async fn shrink() -> Result<bool> {
-    let f = home()?.join("wsl").join("ext4.vhdx");
+    let f = place()?.join(DISK_FILE);
     if !f.exists() { return Ok(true); }
     tokio::task::spawn_blocking(move || disk::compact(&f)).await.map_err(int)?
 }
 
 /// The connection to the helper, which is put in place again if it is old or broken.
 pub async fn link() -> Result<Link> {
+    if let Some(d) = away() { return Err(gone(&d)); }
     match dial().await {
         Ok((k, true)) => Ok(k),
         // An older helper: replace it. Running jobs keep their own.

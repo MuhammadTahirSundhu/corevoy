@@ -1,4 +1,5 @@
-import { SPACE, SPACE_NAME, SYSTEM } from '../lib/system';
+import { diskAway, SPACE, SPACE_NAME, SYSTEM } from '../lib/system';
+import { call } from '../api/api';
 import { useMemo } from 'react';
 import type { PeerId, SharePolicy } from '../api/types';
 import { artOf, jobName, lent, mayUse, myPc, needs, notReady, uniq } from '../lib/model';
@@ -110,11 +111,11 @@ export function Give() {
     );
   }
   if (notReady(v)) {
-    const s = v.setup, busy = s.state === 'installing', text = busy ? `${s.step}, ${s.pct} %` : s.state === 'needs_restart' ? `Restart ${SYSTEM} once, then others can use this PC.` : s.state === 'failed' ? s.message : `The ${SPACE} for the jobs of others is not ready.`;
+    const s = v.setup, busy = s.state === 'installing', text = busy ? `${s.step}, ${s.pct} %` : s.state === 'needs_restart' ? `Restart ${SYSTEM} once, then others can use this PC.` : s.state === 'failed' ? s.message : s.state === 'disk_away' ? diskAway(s.disk) : `The ${SPACE} for the jobs of others is not ready.`;
     return (
       <div className="body"><section className="card middle">
         <svg viewBox="-170 -170 340 340" className="bigpc" role="img" aria-label="This PC is not ready to share"><Ring all={ramGb(all)} r={140} width={12} parts={[{ value: own, color: 'var(--own)' }]} /><g transform="scale(2)"><Pc art={artOf(pc.facts)} /></g></svg>
-        <p className="soft" role="status">{text}</p><div className="row"><Button className="go" run={() => open({ d: 'where' })} tip={TIPS.where}>{busy || s.state === 'needs_restart' ? 'Show' : 'Set it up'}</Button><Button run={() => setLend(false)} tip={TIPS.lend}>Do not share now</Button></div>
+        <p className="soft" role="status">{text}</p><div className="row">{s.state === 'disk_away' ? <Button className="go" run={() => call('install_space')} tip={TIPS.lookAgain}>Look again</Button> : <Button className="go" run={() => open({ d: 'where' })} tip={TIPS.where}>{busy || s.state === 'needs_restart' ? 'Show' : 'Set it up'}</Button>}<Button run={() => setLend(false)} tip={TIPS.lend}>Do not share now</Button></div>
       </section></div>
     );
   }

@@ -26,6 +26,11 @@ const STEPS: { name: string; query: string; screen?: string; fresh?: boolean; mu
     await expect(d.getByText('Type the code')).toBeVisible(); await p.keyboard.type('482917'); await p.keyboard.press('Enter');
     await expect.poll(() => calls(p)).toContain('join'); expect(await calls(p)).not.toContain('install_space');
   } },
+  { name: 'a later installation asks for the disk too', query: 'mode=both&alerts=setup&disks=2', screen: 'give', must: ['install_space_on'], run: async (p) => {
+    const d = inDialog(p);
+    await p.getByRole('button', { name: 'Set it up' }).click(); await d.getByRole('button', { name: 'Install', exact: true }).click(); await expect(d.getByRole('button', { name: /^D: Data/ })).toBeVisible();
+    await d.getByRole('button', { name: 'Install', exact: true }).click(); await expect.poll(() => last(p, 'install_space_on')).toEqual({ disk: 'D:' });
+  } },
   { name: 'a terminal in one click, without a project, and any command', query: '', must: ['start_job', 'job_input'], run: async (p) => {
     await p.getByRole('button', { name: /Open a terminal|^Terminal/ }).first().click();
     await expect.poll(() => last(p, 'start_job')).toMatchObject({ kind: 'command', interactive: true, argv: ['bash', '-l'], project: 'p1' });
@@ -41,6 +46,29 @@ const STEPS: { name: string; query: string; screen?: string; fresh?: boolean; mu
     await expect.poll(() => last(p, 'start_job')).toMatchObject({ kind: 'command', interactive: true, argv: ['bash', '-l'], project: null }); await p.keyboard.press('Escape');
     await p.evaluate(() => window.__ui.open({ d: 'newJob', kind: 'command' })); await d.getByLabel('Project').selectOption(''); await d.getByLabel('Command').fill('python3 -V'); await d.getByRole('button', { name: /^(Start|Put in the queue)$/ }).click();
     await expect.poll(() => last(p, 'start_job')).toMatchObject({ kind: 'command', argv: ['python3', '-V'], project: null });
+  } },
+  { name: 'the whole PC: terminal, one command, files', query: 'alerts=own', screen: 'people', must: ['direct_hello', 'direct_run', 'direct_stop', 'direct_list', 'direct_get', 'direct_put'], run: async (p) => {
+    const d = inDialog(p); await p.evaluate(() => window.__ui.open({ d: 'pc', peer: 'bilal' })); await d.getByRole('button', { name: 'Use the whole PC' }).click(); await expect(d).toContainText('Works as bilal');
+    await d.getByRole('button', { name: /^Terminal/ }).click(); await expect(p.locator('.xterm-rows')).toContainText('PS C:'); await p.keyboard.type('hostname'); await p.keyboard.press('Enter'); await expect(p.locator('.xterm-rows')).toContainText('hostname: done');
+    expect(await last(p, 'direct_run')).toMatchObject({ peer: 'bilal', command: null, agent: false });
+    await d.getByRole('button', { name: 'Close' }).click(); await expect.poll(async () => (await calls(p)).filter((x) => x === 'direct_stop').length).toBe(1);
+    await p.evaluate(() => window.__ui.open({ d: 'direct', peer: 'bilal' })); await d.getByRole('button', { name: /^Run/ }).click(); await d.getByLabel('Command').fill('git pull'); await p.keyboard.press('Enter');
+    await expect(d.locator('.out')).toContainText('git pull: works'); await expect(d).toContainText('Finished.');
+    await d.getByLabel('Command').fill('sleep 99'); await d.getByRole('button', { name: 'Run', exact: true }).click(); await d.getByRole('button', { name: 'Stop' }).click(); await expect(d.getByRole('button', { name: 'Run', exact: true })).toBeVisible();
+    await d.getByRole('button', { name: 'Back' }).click(); await d.getByRole('button', { name: /^Files/ }).click(); await d.getByRole('button', { name: 'Open Documents' }).click(); await expect(d.locator('.dpath')).toContainText('Documents');
+    await d.getByRole('button', { name: 'Up' }).click(); await expect(d.locator('.dpath')).not.toContainText('Documents'); await d.getByRole('button', { name: 'Get notes.txt' }).click(); await expect.poll(() => last(p, 'direct_get')).toMatchObject({ to: null });
+    await d.getByRole('button', { name: 'Send a file here' }).click(); await expect(d).toContainText('report.pdf is already there'); expect(await last(p, 'direct_put')).toMatchObject({ replace: false });
+    await d.getByRole('button', { name: 'Replace' }).click(); await expect.poll(() => last(p, 'direct_put')).toMatchObject({ replace: true });
+  } },
+  { name: 'who may use this whole PC', query: 'alerts=own', screen: 'people', must: ['direct_on', 'direct_off'], run: async (p) => {
+    const d = inDialog(p); await p.evaluate(() => window.__ui.open({ d: 'pc', peer: window.__mock.state.me })); await d.getByRole('button', { name: 'Direct use' }).click(); await d.getByRole('switch', { name: /AI agents/ }).click(); await d.getByRole('button', { name: 'Turn on' }).click();
+    await expect.poll(() => last(p, 'direct_on')).toEqual({ peer: 'bilal', agents: true });
+    await p.evaluate(() => window.__ui.open({ d: 'directNow' })); await expect(d).toContainText('AI agents on that PC'); await d.getByRole('button', { name: 'Turn off' }).click(); await expect.poll(() => p.evaluate(() => window.__mock.state.direct.allowed)).toBeNull();
+  } },
+  { name: 'another PC uses this one: always visible, and it can be ended', query: 'alerts=used', screen: 'get', must: ['direct_stop', 'direct_off'], run: async (p) => {
+    const d = inDialog(p); await expect(p.getByRole('group', { name: 'Waits for you' })).toContainText('Studio PC uses this PC now'); await p.getByRole('button', { name: 'Look', exact: true }).click();
+    await d.getByRole('button', { name: 'Stop Terminal' }).click(); await expect.poll(() => last(p, 'direct_stop')).toEqual({ id: 'd1' });
+    await d.getByRole('button', { name: 'Stop all and turn off' }).click(); await expect(p.getByText('uses this PC now')).toHaveCount(0);
   } },
   { name: 'join with a code, a wrong one first', query: '', screen: 'people', must: ['join', 'approve_pair'], run: async (p) => {
     await press(p, 'All groups'); await inDialog(p).getByRole('button', { name: 'I have a code' }).click();
@@ -105,7 +133,7 @@ const STEPS: { name: string; query: string; screen?: string; fresh?: boolean; mu
   { name: 'passes, leaving, recovery', query: '', screen: 'people', must: ['create_pass', 'cancel_pass', 'leave_group', 'use_recovery'], run: async (p) => {
     await press(p, 'Guest pass'); await inDialog(p).getByRole('button', { name: 'Make pass' }).click(); await inDialog(p).getByRole('button', { name: 'Done' }).click();
     await p.locator('.pc', { hasText: 'Guest of Omar' }).click(); await inDialog(p).getByRole('button', { name: 'Cancel pass' }).click();
-    await nav(p, 'settings'); await press(p, 'Open'); await p.keyboard.press('Escape');
+    await nav(p, 'settings'); await press(p, 'Open'); await expect(inDialog(p)).toBeVisible(); await p.keyboard.press('Escape'); await expect(inDialog(p)).toHaveCount(0);
     await p.locator('.rw', { hasText: 'Recovery code' }).getByRole('button').click(); await inDialog(p).getByRole('textbox').fill('K7QM 2VXD 9HTR 4WBN PC3F 8LGY'); await inDialog(p).getByRole('button', { name: 'Use the code' }).click();
     await nav(p, 'people'); await p.locator('.gi', { hasText: 'Our team' }).click(); await press(p, 'Leave group'); await inDialog(p).getByRole('button', { name: 'Leave' }).click();
   } },
@@ -238,6 +266,27 @@ test('setup says when the disk is too full, and looks again', async ({ page }) =
   await expect(d.getByRole('alert')).toContainText('15 GB of free disk'); await expect(d.getByRole('button', { name: 'New group' })).toBeDisabled();
   const before = await looks(); await d.getByRole('button', { name: 'look again' }).click(); await expect.poll(looks).toBe(before + 1);
   expect([...errors, ...await inspect(page), ...await contrast(page)]).toEqual([]); await page.screenshot({ path: 'test-results/setup-full.png' });
+});
+test('setup asks for the disk when there is more than one', async ({ page }) => {
+  const errors = await openApp(page, 'mode=new&disks=3&nodisk=1&speed=5', 'get', {}), d = inDialog(page);
+  await d.getByRole('button', { name: /^Give power/ }).click(); await expect(d.locator('h1')).toHaveText('Which disk should others use?');
+  await expect(d.getByRole('button', { name: /^D: Data/ })).toHaveAttribute('aria-pressed', 'true'); await expect(d.getByRole('img', { name: 'Step 2 of 4' })).toBeVisible();
+  await page.setViewportSize({ width: 1366, height: 768 }); await page.waitForTimeout(300); expect(await d.evaluate((e) => e.scrollHeight <= e.clientHeight + 1)).toBe(true);
+  expect([...errors, ...await inspect(page), ...await contrast(page)]).toEqual([]); await page.screenshot({ path: 'test-results/setup-disk.png' });
+  await d.getByRole('button', { name: /^C: Windows/ }).click(); await d.getByRole('button', { name: 'Continue' }).click(); await expect(d.getByRole('alert')).toContainText('choose another disk');
+  await d.getByRole('button', { name: 'Back' }).click(); await d.getByRole('button', { name: /^E: Backup/ }).click(); await d.getByRole('button', { name: 'Continue' }).click();
+  await expect(d.getByText('300 GB free on E:')).toBeVisible(); await d.getByRole('button', { name: 'New group' }).click();
+  await expect.poll(() => last(page, 'install_space_on')).toEqual({ disk: 'E:' }); await expect(d.getByText('K7QM 2VXD 9HTR 4WBN PC3F 8LGY')).toBeVisible(); expect(await calls(page)).not.toContain('install_space');
+});
+test('who only gets power is not asked for a disk', async ({ page }) => {
+  await openApp(page, 'mode=new&disks=3', 'get', {}); const d = inDialog(page);
+  await d.getByRole('button', { name: /^Get power/ }).click(); await expect(d.getByRole('button', { name: 'New group' })).toBeVisible(); await expect(d.getByRole('img', { name: 'Step 2 of 3' })).toBeVisible();
+});
+test('a missing disk is one line on Give power, and it looks again', async ({ page }) => {
+  const errors = await openApp(page, 'mode=both&alerts=away&stillaway=1', 'give');
+  await expect(page.locator('main')).toContainText('Disk D: with the private Ubuntu is not here. Connect or unlock it.'); await expect(page.locator('header.top')).toContainText('Nobody can use this PC yet');
+  await page.waitForTimeout(300); expect([...errors, ...await inspect(page), ...await contrast(page)]).toEqual([]); await page.screenshot({ path: 'test-results/disk-away.png' });
+  await page.getByRole('button', { name: 'Look again' }).click(); await expect.poll(() => calls(page)).toContain('install_space'); await expect(page.getByText(/is not here yet/)).toBeVisible();
 });
 test('the agreement for a PC can be taken back', async ({ page }) => {
   await openApp(page, 'mode=both'); await show(page, { d: 'pc', peer: 'bilal' }); const d = inDialog(page);

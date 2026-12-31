@@ -210,7 +210,7 @@ pub fn check_pc() -> SetupCheck {
     let known = Path::new("/usr/bin/apt-get").exists() && cfg!(target_arch = "x86_64");
     let base = Path::new("/run/systemd/system").is_dir() && Path::new("/sys/fs/cgroup/cgroup.controllers").exists();
     let disk_free_mb = free_mb(Path::new("/var/lib"));
-    SetupCheck { windows_ok: known, wsl: base, virtualization: true, disk_free_mb, ready: known && base && disk_free_mb >= SETUP_DISK_MB }
+    SetupCheck { windows_ok: known, wsl: base, virtualization: true, disk_free_mb, ready: known && base && disk_free_mb >= SETUP_DISK_MB, disks: vec![] }
 }
 
 /// The PC does not go to sleep by itself while this value is alive. Shown by `systemd-inhibit --list`.

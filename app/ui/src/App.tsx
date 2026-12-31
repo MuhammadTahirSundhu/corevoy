@@ -17,6 +17,7 @@ import { Groups, Invite, Join, Leave, NewGroup, Profile, Recovery, RecoveryShown
 import { Receipt, Week } from './dialogs/numbers';
 import { How } from './dialogs/How';
 import { Alert, Plan, Privacy, Relay, Remove, Terms, Todos, Updates } from './dialogs/other';
+import { Direct, DirectFiles, DirectNow, DirectOn, DirectRun, DirectTerm } from './dialogs/direct';
 import { Disk, Fair, GivePass, Hours, Keep, PassInfo, Pause, PcDetails, Person, Removed, Where } from './dialogs/pcs';
 import { Setup } from './dialogs/Setup';
 import { AddProject, ClaudeOpen, Conflict, Files, Job, NewJob, PickProject, RemoveProject, TerminalDialog, Trust, Versions } from './dialogs/work';
@@ -115,6 +116,7 @@ function dialog(d: Dialog): ReactNode {
     case 'removeProject': return <RemoveProject project={d.project} />; case 'givePass': return <GivePass />; case 'passInfo': return <PassInfo pass={d.pass} />; case 'groups': return <Groups />; case 'removed': return <Removed />; case 'newGroup': return <NewGroup />; case 'leave': return <Leave group={d.group} />;
     case 'recoveryShown': return <RecoveryShown code={d.code} group={d.group} />; case 'recovery': return <Recovery />; case 'person': return <Person peer={d.peer} />; case 'fair': return <Fair />; case 'where': return <Where />; case 'hours': return <Hours />;
     case 'keep': return <Keep />; case 'disk': return <Disk />; case 'pause': return <Pause />; case 'plan': return <Plan />; case 'privacy': return <Privacy />; case 'updates': return <Updates />; case 'remove': return <Remove />; case 'how': return <How tab={d.tab} />;
+    case 'directOn': return <DirectOn />; case 'directNow': return <DirectNow />; case 'direct': return <Direct peer={d.peer} />; case 'directTerm': return <DirectTerm key={d.id} peer={d.peer} id={d.id} />; case 'directRun': return <DirectRun peer={d.peer} />; case 'directFiles': return <DirectFiles peer={d.peer} path={d.path} />;
     case 'pc': return <PcDetails peer={d.peer} />; case 'alert': return <Alert k={d.key} alert={d.alert} />; case 'todos': return <Todos />; case 'claude': return <ClaudeOpen />; case 'terms': return <Terms />; case 'profile': return <Profile />; case 'relay': return <Relay />; case 'receipt': return <Receipt job={d.job} />; case 'week': return <Week />;
   }
 }

@@ -16,7 +16,9 @@ pub async fn registered() -> Result<bool> { Ok(Path::new(HOST_SOCKET).exists()) 
 
 static SETUP: Mutex<()> = Mutex::const_new(());
 
-pub async fn install(_data: &Path, progress: Progress) -> Result<()> {
+/// The spaces are in the system itself: they cannot be on a disk that is away while Linux runs.
+pub fn away() -> Option<String> { None }
+pub async fn install(_data: &Path, _disk: Option<&str>, progress: Progress) -> Result<()> {
     let Ok(_one) = SETUP.try_lock() else { return Err(PsError::NotReady("The setup is running already.".into())) };
     if link().await.is_err() {
         let _ = progress.send(("Linux asks for your password to prepare this PC".into(), 1)).await;

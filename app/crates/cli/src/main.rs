@@ -1,13 +1,13 @@
 //! `voy.exe`: the command line of Corevoy.
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use ps_cli::{client::{Client, Event}, run::{self, find_pc, message, CALL}, setup, term, view, EXIT_OURS};
+use ps_cli::{client::{Client, Event}, direct::{self, What}, run::{self, find_pc, message, CALL}, setup, term, view, EXIT_OURS};
 use ps_core::{api::*, audit, types::*};
 use serde_json::{json, Value};
 use std::{path::PathBuf, time::Duration};
 
 #[derive(Parser)]
 #[command(name = "voy", version, about = "Corevoy: use the power of your other PCs, and share the power of this one.",
-    after_help = "Exit codes: of `run` and `attach` the one of the command; 125 = Corevoy itself could not do it; 130 = stopped with Ctrl+C; 2 = wrong use.\nExamples:\n  voy run -- npm test\n  voy run --on \"Office PC\" --threads 8 --ram 12 -- cargo build\n  voy open claude --on \"Office PC\"")]
+    after_help = "Exit codes: of `run` and `attach` the one of the command; 125 = Corevoy itself could not do it; 130 = stopped with Ctrl+C; 2 = wrong use.\nExamples:\n  voy run -- npm test\n  voy run --on \"Office PC\" --threads 8 --ram 12 -- cargo build\n  voy open claude --on \"Office PC\"\n  voy direct \"Office PC\" -- git status")]
 struct Cli {
     /// Which background program to talk to (for tests)
     #[arg(long, global = true, default_value = "main", env = "COREVOY_INSTANCE", hide = true)]
@@ -36,6 +36,10 @@ enum Cmd {
         #[arg(long = "continue")] go_on: bool,
         /// Open this port of its programs as localhost on this PC, for example --port 3000 for a dev server
         #[arg(long = "port", value_name = "PORT", value_parser = clap::value_parser!(u16).range(1..))] ports: Vec<u16> },
+    /// Use all of another PC of yours, like SSH: a terminal, or one command, or a file. Works only after you turned it on at that PC
+    ///
+    /// There is no closed space and there are no limits: it works with the real files of that PC. Both PCs write it into their log.
+    Direct(DirectArgs),
     /// Say once that the owner of a PC may read what you send there: project files and AI sign-ins
     Trust { /** Name of the PC (or the start of its id) */ pc: String, /** Take it back: no more files go there */ #[arg(long)] undo: bool },
     /// Stop a job
@@ -75,6 +79,23 @@ struct RunArgs {
     #[arg(long, hide = true)] hook: bool,
     /// The command and its arguments
     #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true, value_name = "COMMAND")] command: Vec<String>,
+}
+#[derive(Args)]
+struct DirectArgs {
+    /// Name of your other PC (or the start of its id)
+    pc: String,
+    /// Folder there to start in. Without it: your home folder there
+    #[arg(long, value_name = "DIR")] folder: Option<String>,
+    /// Bring this file here (whole path on that PC)
+    #[arg(long, value_name = "FILE", conflicts_with_all = ["send", "command", "folder"])] get: Option<String>,
+    /// Send this file of this PC there; needs --to
+    #[arg(long, value_name = "FILE", requires = "to", conflicts_with_all = ["command", "folder"])] send: Option<PathBuf>,
+    /// Folder for the file. With --get it is a folder here; without it: Downloads
+    #[arg(long, value_name = "DIR", conflicts_with_all = ["command", "folder"])] to: Option<String>,
+    /// With --send: replace a file with the same name
+    #[arg(long, requires = "send")] replace: bool,
+    /// The command, for the shell of that PC (PowerShell on Windows). Without it a terminal opens
+    #[arg(last = true, value_name = "COMMAND")] command: Vec<String>,
 }
 fn gb(s: &str) -> std::result::Result<f32, String> { s.parse::<f32>().ok().filter(|v| (0.25..=4096.0).contains(v)).ok_or_else(|| "give a number of GB, for example 4".into()) }
 #[derive(Clone, Copy, ValueEnum)]
@@ -187,6 +208,16 @@ async fn go(cli: Cli) -> Result<i32> {
             term::wait_running(&mut c, &id).await?;
             let mut c = connect().await?; // a fresh connection, without the events of the start
             Ok(term::attach(&mut c, &id).await)
+        }
+        Cmd::Direct(a) => {
+            let what = match (a.get, a.send, a.to) {
+                (Some(path), _, to) => What::Get { path, to: to.map(PathBuf::from) },
+                (_, Some(path), Some(to)) => What::Send { path, to, replace: a.replace },
+                (None, None, Some(_)) => return Err(PsError::BadInput("--to goes with --get or --send".into())),
+                _ if a.command.is_empty() => What::Terminal,
+                _ => What::Command(a.command),
+            };
+            direct::direct(connect().await?, &a.pc, a.folder, what, json).await
         }
         Cmd::Trust { pc, undo } => {
             let mut c = connect().await?;
