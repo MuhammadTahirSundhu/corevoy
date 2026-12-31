@@ -200,7 +200,8 @@ pub async fn turn_off(app: &Arc<App>) -> Result<()> {
     app.changed().await
 }
 fn not_admin() -> Result<()> {
-    if crate::os::is_admin() {
+    // The test build may: the test PCs of GitHub always run as administrator.
+    if crate::os::is_admin() && !cfg!(feature = "fake") {
         return Err(PsError::NotReady("Corevoy runs as administrator there. Start it as a normal user for direct use".into()));
     }
     Ok(())
