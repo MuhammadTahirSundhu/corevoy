@@ -1,0 +1,110 @@
+WEBVTT
+
+00:00:00.350 --> 00:00:02.224
+Your laptop is at its limit.
+
+00:00:02.394 --> 00:00:05.695
+And right next to it, there's a PC doing almost nothing.
+
+00:00:06.465 --> 00:00:12.179
+This is Corevoy. It lets your laptop, and your coding agent, use the power of another PC.
+
+00:00:12.349 --> 00:00:14.402
+What you'll see now is the real app.
+
+00:00:14.572 --> 00:00:19.855
+On the left, Ali's laptop, with Windows. On the right, Sara's PC, with Linux.
+
+00:00:23.116 --> 00:00:25.690
+When you open it, it asks you one question.
+
+00:00:25.860 --> 00:00:28.055
+Ali needs power. Sara gives it.
+
+00:00:28.225 --> 00:00:30.933
+Sara's group is ready, so she invites Ali.
+
+00:00:31.103 --> 00:00:35.404
+On the same Wi-Fi you can type six numbers. Here, we use the link.
+
+00:00:35.574 --> 00:00:38.050
+Now both of them see the same three words.
+
+00:00:38.220 --> 00:00:40.751
+They match, so Sara lets the laptop in.
+
+00:00:41.321 --> 00:00:44.775
+That's it. No account, and nothing to change in your router.
+
+00:00:45.545 --> 00:00:49.020
+Ali can now see how much power is free on Sara's PC.
+
+00:00:49.190 --> 00:00:50.886
+And Sara stays in control.
+
+00:00:51.190 --> 00:00:55.645
+She decides how much memory she shares, how many threads, and at which hours.
+
+00:00:56.815 --> 00:01:01.188
+On automatic, the app takes power back by itself when she needs her PC.
+
+00:01:03.071 --> 00:01:06.408
+Now some real work. These are the tests of a small shop.
+
+00:01:06.578 --> 00:01:11.034
+Ali writes voy run in front of the command, and it runs on Sara's PC.
+
+00:01:11.204 --> 00:01:14.359
+Sara can see who is using her PC, and for what.
+
+00:01:14.529 --> 00:01:20.753
+All fourteen tests passed. And the test report is back in Ali's folder, as if it had run right here.
+
+00:01:20.923 --> 00:01:23.940
+The next time, only the files that changed are sent.
+
+00:01:24.710 --> 00:01:29.817
+Your coding agent can do this too. Claude Code, Codex, Cursor, and many others.
+
+00:01:29.987 --> 00:01:32.395
+Ali just asks Claude, in plain words.
+
+00:01:32.987 --> 00:01:36.913
+Claude finds Sara's PC by itself, and runs the tests there.
+
+00:01:41.883 --> 00:01:46.456
+But what if the Wi-Fi drops? Let's cut the connection, in the middle of a job.
+
+00:01:46.826 --> 00:01:49.523
+The job simply keeps running on Sara's PC.
+
+00:01:50.693 --> 00:01:54.712
+And when the connection is back, every line is there. Nothing is lost.
+
+00:01:56.972 --> 00:02:00.891
+And if Sara wants her PC back? One click, and the job ends.
+
+00:02:01.061 --> 00:02:03.443
+Everything that happened is in the history.
+
+00:02:04.213 --> 00:02:08.223
+So, is it safe? Everything between the two PCs is encrypted.
+
+00:02:09.621 --> 00:02:13.751
+And the work runs in its own closed space. It can't see Sara's files.
+
+00:02:15.338 --> 00:02:21.371
+But be aware: the owner of a PC could look at the files you send there. So connect with people you trust.
+
+00:02:22.291 --> 00:02:26.154
+How much time can it save? Say you have six jobs, ten minutes each.
+
+00:02:26.324 --> 00:02:30.554
+One PC needs an hour. Three equal PCs need twenty minutes.
+
+00:02:31.224 --> 00:02:37.768
+One single job isn't split up. But it can run on the stronger PC, and your laptop stays free for you.
+
+00:02:42.386 --> 00:02:44.159
+Let your PCs help each other.
+

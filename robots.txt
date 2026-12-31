@@ -1,0 +1,6 @@
+# Crawlers read robots.txt only at the top of a host, so under /corevoy/ this file
+# has no effect. It allows everything, and is ready for the day the site has its own domain.
+User-agent: *
+Allow: /
+
+Sitemap: https://muhammadtahirsundhu.github.io/corevoy/sitemap.xml

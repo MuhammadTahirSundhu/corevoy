@@ -1,0 +1,20 @@
+# Corevoy
+
+> Corevoy is a desktop app for Windows and Linux that lets PCs that trust each other share processor and memory. You start a command on your laptop, it runs on another PC that has room, and the output and changed files come back. Free and open source under the Apache License 2.0, by Muhammad Tahir Sundhu.
+
+- Runs on another PC: tests, builds, scripts, an open terminal, coding agents
+- Coding agents: Claude Code, Codex, Cursor, Antigravity, GitHub Copilot, Gemini CLI, opencode and others that can run commands
+- Systems: Windows 11, Ubuntu 24.04, Debian 13 or newer, 64 bit. Windows and Linux PCs can be in the same group
+- A job can start its own empty Postgres and Redis for tests; the databases on your own PC stay out of reach
+- The owner of a PC sets limits for memory, threads, disk and hours, and can pause at any time
+- Encrypted between the PCs, no Corevoy account, no Corevoy cloud that keeps code
+
+What it does not do: it does not join two PCs into one faster PC, does not run Windows programs on the other PC, and does not share graphics cards yet. PCs on different networks can connect after both people turn on "Over the internet"; this is new, tested in simulated networks and not yet between two real homes. The owner of a PC could look at a project copied there, so share only with people you trust.
+
+## Pages
+
+- [Corevoy](https://muhammadtahirsundhu.github.io/corevoy/): what it does, film, safety, questions, download
+- [Run coding agent work on another PC](https://muhammadtahirsundhu.github.io/corevoy/guides/coding-agents/): steps and commands
+- [Corevoy, SSH, remote desktop or a cloud machine](https://muhammadtahirsundhu.github.io/corevoy/guides/compare/): which one fits
+- [Privacy](https://muhammadtahirsundhu.github.io/corevoy/privacy/): what the app and the website know
+- [Source code](https://github.com/MuhammadTahirSundhu/corevoy): code, releases, problems and discussions
