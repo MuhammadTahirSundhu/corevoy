@@ -1,12 +1,18 @@
 //! What only Windows itself can tell or do about the disk file of our Ubuntu.
-#![allow(unsafe_code)] // Calls of Windows: the registry and virtual disks. No administrator needed.
+#![allow(unsafe_code)] // Calls of Windows: the registry, rights and virtual disks. No administrator needed.
 use ps_core::types::*;
 use std::path::{Path, PathBuf};
 use windows_sys::Win32::{
-    Foundation::{CloseHandle, ERROR_SHARING_VIOLATION, ERROR_SUCCESS},
-    Storage::Vhd::*,
-    System::Registry::*,
+    Foundation::{CloseHandle, GetLastError, LocalFree, ERROR_ALREADY_EXISTS, ERROR_SHARING_VIOLATION, ERROR_SUCCESS, HANDLE},
+    Security::{
+        Authorization::{ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1},
+        GetTokenInformation, TokenUser, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER,
+    },
+    Storage::{FileSystem::CreateDirectoryW, Vhd::*},
+    System::{Registry::*, Threading::{GetCurrentProcess, OpenProcessToken}},
 };
+
+fn last(what: &str) -> PsError { PsError::Internal(format!("{what}: {}", std::io::Error::last_os_error())) }
 
 fn wide(s: impl AsRef<std::ffi::OsStr>) -> Vec<u16> {
     use std::os::windows::ffi::OsStrExt;
@@ -70,4 +76,76 @@ pub fn compact(file: &Path) -> Result<bool> {
         r
     };
     if r == ERROR_SUCCESS { Ok(true) } else { Err(fail("The disk file could not be made smaller", r)) }
+}
+/// Makes a folder that only this user, administrators and Windows can open. In the root of a second
+/// disk every user of the PC could read it otherwise. false = something with this name is there already.
+pub fn private_folder(path: &Path) -> Result<bool> {
+    let sddl = wide(format!("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;{})", user_sid()?));
+    let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+    // SAFETY: the text ends with 0; `sd` is made by Windows and freed below.
+    if unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.as_ptr(), SDDL_REVISION_1, &mut sd, std::ptr::null_mut()) } == 0 {
+        return Err(last("The rights of the folder could not be made"));
+    }
+    let rights = SECURITY_ATTRIBUTES { nLength: size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: sd, bInheritHandle: 0 };
+    // SAFETY: the path ends with 0 and `rights` lives during the call; the error is read before the next call.
+    let (made, error) = unsafe {
+        let ok = CreateDirectoryW(wide(path).as_ptr(), &rights) != 0;
+        let e = GetLastError();
+        LocalFree(sd);
+        (ok, e)
+    };
+    match error {
+        _ if made => Ok(true),
+        ERROR_ALREADY_EXISTS => Ok(false),
+        e => Err(PsError::NotAllowed(format!("This disk cannot be used: {}", std::io::Error::from_raw_os_error(e as i32)))),
+    }
+}
+/// The Windows user as text ("S-1-5-...").
+pub fn user_sid() -> Result<String> {
+    // SAFETY: the buffer is aligned for TOKEN_USER and as large as Windows was told; the token
+    // handle is closed and the string freed exactly once.
+    unsafe {
+        let mut token: HANDLE = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+            return Err(last("The Windows user could not be read"));
+        }
+        let mut buf = [0u64; 64];
+        let mut len = 0u32;
+        let ok = GetTokenInformation(token, TokenUser, buf.as_mut_ptr() as *mut std::ffi::c_void, size_of_val(&buf) as u32, &mut len);
+        CloseHandle(token);
+        if ok == 0 {
+            return Err(last("The Windows user could not be read"));
+        }
+        let user = &*(buf.as_ptr() as *const TOKEN_USER);
+        let mut s: *mut u16 = std::ptr::null_mut();
+        if ConvertSidToStringSidW(user.User.Sid, &mut s) == 0 {
+            return Err(last("The Windows user could not be read"));
+        }
+        let mut n = 0;
+        while *s.add(n) != 0 {
+            n += 1;
+        }
+        let out = String::from_utf16_lossy(std::slice::from_raw_parts(s, n));
+        LocalFree(s as *mut std::ffi::c_void);
+        Ok(out)
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)] // a failing test may panic
+mod tests {
+    use super::*;
+    #[test]
+    fn a_private_folder_is_made_once() {
+        assert!(user_sid().unwrap().starts_with("S-1-5-"));
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("Corevoy");
+        assert!(private_folder(&p).unwrap() && !private_folder(&p).unwrap());
+        std::fs::write(p.join("x"), "1").unwrap();
+        // Only Windows, administrators and we ourselves.
+        let o = std::process::Command::new("icacls").arg(&p).output().unwrap();
+        let o = String::from_utf8_lossy(&o.stdout).into_owned();
+        assert_eq!(o.matches("(OI)(CI)(F)").count(), 3, "{o}");
+        assert!(private_folder(&d.path().join("no").join("way")).is_err());
+    }
 }

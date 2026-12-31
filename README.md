@@ -27,7 +27,7 @@ There is no account and no telemetry. The app does not update itself.
 
 ## State of the project
 
-This is an early version (0.1.7), made by one person. Please read this part before you use it.
+This is an early version (0.1.9), made by one person. Please read this part before you use it.
 
 | Area | State |
 |---|---|
@@ -36,6 +36,8 @@ This is an early version (0.1.7), made by one person. Please read this part befo
 | Different networks | Tested in simulated networks only. Not tested between two real homes |
 | A long job between two separate real PCs while the laptop sleeps | **Not tested yet** |
 | Linux app | Tested in a virtual PC, not on a real one |
+| Direct use of your own PCs (new in 0.1.9) | Tested between two virtual Linux PCs, **not yet between two real PCs** |
+| Private Ubuntu on a second disk (new in 0.1.9) | **Not tested yet on a real second disk** |
 | Code signing | The programs are not signed. Windows shows a warning |
 | Security check | **No outside expert has checked it** |
 

@@ -3,7 +3,7 @@ use crate::{config::Config, hub::Hub, state::*, store::Store};
 use ps_core::{
     audit::Kind,
     traits::Spaces,
-    types::{PeerId, ProjectId, PsError, Result},
+    types::{JobId, PeerId, ProjectId, PsError, Result},
 };
 use ps_files::{BlobStore, Versions};
 use ps_net::{Net, NetConfig};
@@ -12,7 +12,7 @@ use std::{
     future::Future,
     path::Path,
     sync::{Arc, Mutex, OnceLock, RwLock},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tokio::sync::{watch, Notify, Semaphore};
 use tokio_util::sync::CancellationToken;
@@ -57,6 +57,29 @@ impl App {
         let mut up = self.net_up.subscribe();
         let _ = tokio::time::timeout(Duration::from_secs(20), up.wait_for(|x| *x)).await;
         self.net()
+    }
+    /// To the windows, in order. Slows down for a slow reader, and drops it if it stands still.
+    pub async fn show(&self, id: &JobId, text: String, err: bool) -> Result<()> {
+        if text.is_empty() {
+            return Ok(());
+        }
+        let id = id.clone();
+        let mut ok = self.hub.read(move |s| Ok(s.output(&id, text, err))).await?;
+        let start = Instant::now();
+        while !ok {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            let late = start.elapsed() > Duration::from_secs(10);
+            ok = self
+                .hub
+                .read(move |s| {
+                    if late {
+                        s.drop_slow();
+                    }
+                    Ok(late || !s.clients.values().any(|c| c.subscribed && c.slow()))
+                })
+                .await?;
+        }
+        Ok(())
     }
     pub fn space(&self) -> Result<Arc<dyn Spaces>> {
         self.spaces.borrow().clone().ok_or_else(|| PsError::NotReady("This PC is getting ready".into()))

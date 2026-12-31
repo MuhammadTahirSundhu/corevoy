@@ -19,6 +19,17 @@ pub async fn call(app: &Arc<App>, client: u64, req: Request) -> Result<Value> {
     use Request as Q;
     match req {
         Q::Subscribe | Q::JobOutput { .. } | Q::JobInput { .. } | Q::ResizeJob { .. } => Err(PsError::Internal("wrong order".into())),
+        Q::DirectOn { peer, agents } => ok(crate::direct::turn_on(app, peer, agents).await?),
+        Q::DirectOff => ok(crate::direct::turn_off(app).await?),
+        Q::DirectHello { peer, agent } => ok(crate::direct::hello(app, &peer, agent).await?),
+        Q::DirectRun { peer, command, folder, cols, rows, agent } => {
+            let size = (cols.clamp(1, 1000), rows.clamp(1, 1000));
+            ok(crate::direct::run(app, client, crate::direct::RunAsk { peer, command, folder, size, agent }).await?)
+        }
+        Q::DirectList { peer, path, agent } => ok(crate::direct::list(app, &peer, path, agent).await?),
+        Q::DirectGet { peer, path, to, agent } => ok(crate::direct::get(app, client, &peer, path, to, agent).await?),
+        Q::DirectPut { peer, path, folder, replace, agent } => ok(crate::direct::put(app, client, &peer, path, folder, replace, agent).await?),
+        Q::DirectStop { id } => ok(app.hub.with(move |s| s.direct_stop(&id)).await?),
         Q::AgentsOn => ok(app.hub.read(|s| Ok(s.meta.settings.agents)).await?),
         Q::GetState => {
             let (v, new) = app
@@ -94,13 +105,14 @@ pub async fn call(app: &Arc<App>, client: u64, req: Request) -> Result<Value> {
         Q::SetSettings { settings } => ok(set_settings(app, settings).await?),
         Q::CheckPc => {
             let c = blocking(|| Ok(ps_metrics::check_pc())).await?;
-            let busy = app.hub.read(|s| Ok(s.spaces_ready || matches!(s.setup, SetupView::Installing { .. }))).await?;
+            let busy = app.hub.read(|s| Ok(s.spaces_ready || matches!(s.setup, SetupView::Installing { .. } | SetupView::DiskAway { .. }))).await?;
             if !busy && !c.ready {
                 set_setup(app, missing(&c)).await?;
             }
             ok(c)
         }
-        Q::InstallSpace => ok(install(app).await?),
+        Q::InstallSpace => ok(install(app, None).await?),
+        Q::InstallSpaceOn { disk } => ok(install(app, Some(disk)).await?),
         Q::RemoveSpace => ok(remove(app).await?),
 
         Q::CreateGroup { name, personal } => ok(groups::create(app, name, personal).await?),
@@ -325,9 +337,19 @@ fn room_for_setup(free_mb: u64) -> Result<()> {
     Err(PsError::NotReady(format!("Not enough free disk: {} GB are free and the setup needs {} GB. Free some space, then try again", free_mb / 1000, need / 1000)))
 }
 
-async fn install(app: &Arc<App>) -> Result<()> {
+async fn install(app: &Arc<App>, disk: Option<String>) -> Result<()> {
     if !app.cfg.fake_spaces && !app.hub.read(|s| Ok(s.spaces_ready)).await? {
-        room_for_setup(blocking(|| Ok(ps_metrics::check_pc())).await?.disk_free_mb)?;
+        if let Some(disk) = blocking(|| Ok(ps_box::LocalSpaces::away())).await? {
+            let e = PsError::NotReady(format!("Disk {disk} is not here yet"));
+            crate::spaces::set_setup(app, SetupView::DiskAway { disk }).await?;
+            return Err(e);
+        }
+        let c = blocking(|| Ok(ps_metrics::check_pc())).await?;
+        let free = match &disk {
+            None => c.disk_free_mb,
+            Some(d) => c.disks.iter().find(|x| x.letter == *d).ok_or_else(|| PsError::NotAllowed("This disk cannot be used. Choose another one".into()))?.free_mb,
+        };
+        room_for_setup(free)?;
     }
     let start = app
         .hub
@@ -359,7 +381,7 @@ async fn install(app: &Arc<App>) -> Result<()> {
                 drop(tx);
                 return Ok(());
             }
-            ps_box::LocalSpaces::install(&app2.cfg.data, tx).await
+            ps_box::LocalSpaces::install(&app2.cfg.data, disk.as_deref(), tx).await
         };
         let (r, ()) = tokio::join!(work, show);
         let v = match &r {
@@ -369,8 +391,11 @@ async fn install(app: &Arc<App>) -> Result<()> {
             Err(PsError::NotReady(m)) if m.to_lowercase().contains("restart") => SetupView::NeedsRestart,
             Err(e) => SetupView::Failed { message: e.sentence() },
         };
+        // Another disk can be the one that counts now.
+        let facts = if fake { None } else { Some(blocking(|| Ok(ps_metrics::facts())).await?) };
         app2.hub
             .with(move |s| {
+                if let Some(f) = facts { s.facts = f; }
                 s.setup = v;
                 s.log_app(Kind::Access, "Setup ended", "", r.is_ok())
             })

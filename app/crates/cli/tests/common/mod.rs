@@ -52,6 +52,7 @@ async fn one(pipe: tokio::net::windows::named_pipe::NamedPipeServer, f: Arc<Fake
     let mut lines = BufReader::new(r).lines();
     let (jobs, stops) = if mode(&f.dir) == "mcp" { f.shared.clone() } else { Default::default() };
     if mode(&f.dir) == "term" { jobs.lock().unwrap().push(view(&JobId("feed0123".into()), vec!["claude".into()], true, JobState::Running)); }
+    let mut direct: Option<Value> = None;
     while let Ok(Some(l)) = lines.next_line().await {
         let v: Value = serde_json::from_str(&l).unwrap();
         let id = v["id"].clone();
@@ -59,7 +60,7 @@ async fn one(pipe: tokio::net::windows::named_pipe::NamedPipeServer, f: Arc<Fake
         let err = |e: PsError| json!({ "id": id, "err": e });
         let req: Request = serde_json::from_value(v.clone()).unwrap();
         let answer = match req {
-            Request::GetState | Request::Subscribe => ok(state(&f, &jobs.lock().unwrap())),
+            Request::GetState | Request::Subscribe => ok(if let Some(d) = &direct { d.clone() } else { state(&f, &jobs.lock().unwrap()) }),
             Request::StartJob { argv, cwd, with_client, name, kind, need, ports, .. } => {
                 log(&f.dir, &format!("start {} cwd={} with_client={with_client:?}", serde_json::to_string(&argv).unwrap(), cwd.clone().unwrap_or_default()));
                 match mode(&f.dir).as_str() {
@@ -92,6 +93,28 @@ async fn one(pipe: tokio::net::windows::named_pipe::NamedPipeServer, f: Arc<Fake
                     }
                 }
             }
+            Request::DirectRun { peer, command, folder, agent, .. } => {
+                log(&f.dir, &format!("direct {} {command:?} {folder:?} agent={agent}", peer.0));
+                if mode(&f.dir) == "nodirect" { err(PsError::NotAllowed("Direct use is off on Office PC".into())) } else {
+                    let (did, slow) = (JobId("d1".into()), command.as_deref() == Some("slow"));
+                    let state = |ended: bool, why: Option<&str>| {
+                        let mut v = state(&f, &jobs.lock().unwrap());
+                        v["direct"] = json!({ "allowed": null, "uses": [{ "id": "d1", "peer": "bb0011223344", "here": false, "kind": "command", "text": "x", "agent": agent, "since": 1, "ended": ended.then_some(2), "code": (ended && why.is_none()).then_some(3), "why": why, "percent": null }] });
+                        v
+                    };
+                    // As the real one can: a state from just before the start comes after the answer.
+                    let before = self::state(&f, &jobs.lock().unwrap());
+                    direct = Some(state(!slow, None));
+                    tx.send(ok(json!(did))).await.unwrap();
+                    tx.send(json!({ "event": "state", "data": before })).await.unwrap();
+                    tx.send(json!({ "event": "output", "data": { "job": "d1", "data": "there\r\n" } })).await.unwrap();
+                    tx.send(json!({ "event": "state", "data": direct })).await.unwrap();
+                    continue;
+                }
+            }
+            Request::DirectStop { id } => { log(&f.dir, &format!("direct stop {}", id.0)); ok(Value::Null) }
+            Request::DirectGet { path, to, .. } => { log(&f.dir, &format!("direct get {path} {}", to.is_some())); ok(json!("C:\\Down\\a.txt")) }
+            Request::DirectPut { path, folder, replace, .. } => { log(&f.dir, &format!("direct put {path} {folder} {replace}")); ok(json!(replace)) }
             Request::AgentsOn => ok(json!(mode(&f.dir) != "noagents")),
             Request::StopJob { job } => { if let Some(s) = stops.lock().unwrap().remove(&job.0) { let _ = s.send(()); } ok(Value::Null) }
             Request::JobOutput { .. } => ok(json!("text before\r\n")),

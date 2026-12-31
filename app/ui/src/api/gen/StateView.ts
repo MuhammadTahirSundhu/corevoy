@@ -2,6 +2,7 @@
 import type { AgentView } from "./AgentView";
 import type { Alert } from "./Alert";
 import type { ClaudeView } from "./ClaudeView";
+import type { DirectView } from "./DirectView";
 import type { GroupView } from "./GroupView";
 import type { InviteView } from "./InviteView";
 import type { JobView } from "./JobView";
@@ -24,4 +25,4 @@ agents: Array<AgentView>,
 /**
  * Work between this PC and others in this week.
  */
-week: Array<WeekUse>, };
+week: Array<WeekUse>, direct: DirectView, };

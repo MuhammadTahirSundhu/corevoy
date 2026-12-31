@@ -17,8 +17,11 @@ pub struct LocalSpaces(Arc<Conn>);
 struct Conn { link: Mutex<Option<Link>> }
 
 impl LocalSpaces {
-    /// Installs or updates. Can be run again after any stop: finished steps are skipped.
-    pub async fn install(data: &Path, progress: Progress) -> Result<()> { place::install(data, progress).await?; OLD.store(false, Ordering::Relaxed); Ok(()) }
+    /// Installs or updates. Can be run again after any stop: finished steps are skipped. `disk` ("D:")
+    /// counts only while nothing is installed: the place is never moved.
+    pub async fn install(data: &Path, disk: Option<&str>, progress: Progress) -> Result<()> { place::install(data, disk, progress).await?; OLD.store(false, Ordering::Relaxed); Ok(()) }
+    /// The disk of the place, if that disk is not connected now.
+    pub fn away() -> Option<String> { place::away() }
     /// The place works, but lacks what a newer version of the app brings: call `install` again.
     pub fn old() -> bool { OLD.load(Ordering::Relaxed) }
     /// Deletes the place with all spaces in it, and what was downloaded for it.

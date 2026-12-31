@@ -192,7 +192,7 @@ async fn update(app: &Arc<App>, next: &mut Instant) -> Result<()> {
     app.spawn("update of the spaces", async move {
         let (tx, mut rx) = tokio::sync::mpsc::channel(16);
         let drain = async { while rx.recv().await.is_some() {} };
-        let (r, ()) = tokio::join!(ps_box::LocalSpaces::install(&me.cfg.data, tx), drain);
+        let (r, ()) = tokio::join!(ps_box::LocalSpaces::install(&me.cfg.data, None, tx), drain);
         r?;
         me.hub.with(|s| s.log_app(Kind::Access, "Programs for shared jobs updated", "Postgres and Redis can be used in tests now", true)).await?;
         me.changed().await
@@ -245,6 +245,11 @@ pub async fn keep(app: Arc<App>) -> Result<()> {
                 match r.await {
                     Ok((sp, space_version)) => {
                         pause = 1;
+                        // The disk was away when the program started.
+                        if real && app.hub.read(|s| Ok(s.facts.disk_total_mb == 0)).await? {
+                            let f = blocking(|| Ok(ps_metrics::facts())).await?;
+                            app.hub.with(move |s| { s.facts = f; Ok(()) }).await?;
+                        }
                         if let Err(e) = reconcile(&app, &sp).await {
                             tracing::warn!("the spaces could not be compared with our books: {e}");
                         }
@@ -255,7 +260,9 @@ pub async fn keep(app: Arc<App>) -> Result<()> {
                     }
                     Err(e) => {
                         failed(&app, e).await?;
-                        pause = (pause * 2).min(60);
+                        // A disk that comes back is found soon.
+                        let away = app.hub.read(|s| Ok(matches!(s.setup, SetupView::DiskAway { .. }))).await?;
+                        pause = (pause * 2).min(if away { 5 } else { 60 });
                         wait = pause;
                     }
                 }
@@ -297,14 +304,16 @@ async fn failed(app: &App, e: PsError) -> Result<()> {
     if matches!(e, PsError::NotFound(_)) && app.hub.with(move |s| Ok(keep(&s.setup))).await? {
         return Ok(());
     }
+    let away = if app.cfg.fake_spaces { None } else { blocking(|| Ok(ps_box::LocalSpaces::away())).await? };
     let v = match e {
+        _ if away.is_some() => SetupView::DiskAway { disk: away.unwrap_or_default() },
         PsError::NotFound(_) => missing(&blocking(|| Ok(ps_metrics::check_pc())).await?),
         e => SetupView::Failed { message: e.sentence() },
     };
     set_setup(app, v).await
 }
 pub fn missing(c: &ps_core::api::SetupCheck) -> SetupView {
-    SetupView::Missing { wsl: c.wsl, virtualization: c.virtualization, disk_ok: c.disk_free_mb >= ps_metrics::SETUP_DISK_MB }
+    SetupView::Missing { wsl: c.wsl, virtualization: c.virtualization, disk_ok: c.disks.iter().map(|d| d.free_mb).fold(c.disk_free_mb, u64::max) >= ps_metrics::SETUP_DISK_MB }
 }
 /// Makes the spaces match our books: no job runs that ended or that we do not know, and no space is
 /// left of a person we have no record of (after a crash, or when our data was deleted).

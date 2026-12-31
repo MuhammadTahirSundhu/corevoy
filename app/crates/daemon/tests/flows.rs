@@ -2162,3 +2162,133 @@ async fn two_people_share_one_pc_fairly() {
     c.ok("stop_job", json!({ "job": late })).await;
     a.log_ok().await;
 }
+
+fn put_away(p: &Path) -> String {
+    p.to_str().unwrap().to_string()
+}
+/// Direct use is for the own PCs only, off at first, and ends at once when it is turned off.
+#[tokio::test(flavor = "multi_thread")]
+async fn direct_use_only_of_own_pcs() {
+    // Someone else's PC: neither side can do it.
+    let (mut a, mut b, _) = two().await;
+    let (ida, idb) = (a.id().await, b.id().await);
+    let no = a.call("direct_on", json!({ "peer": idb, "agents": false })).await.unwrap_err();
+    assert!(no.to_string().contains("own PCs"), "{no}");
+    assert!(b.call("direct_hello", json!({ "peer": ida, "agent": false })).await.is_err());
+    assert!(b.call("direct_run", json!({ "peer": ida, "command": "echo hi", "folder": null, "cols": 80, "rows": 24, "agent": false })).await.is_err());
+
+    // Now both are PCs of the same person.
+    let g = a.ok("create_group", json!({ "name": "My PCs", "personal": true })).await["id"].as_str().unwrap().to_string();
+    let link = a.ok("invite", json!({ "group": g })).await["link"].clone();
+    let view = b.ok("join", json!({ "code_or_link": link })).await;
+    let s = a.until("asked", |s| s["pairs"].as_array().unwrap().iter().any(|p| p["state"] == "compare" && p["mine_to_approve"] == true)).await;
+    let mine = s["pairs"].as_array().unwrap().iter().find(|p| p["state"] == "compare").unwrap()["id"].clone();
+    a.ok("approve_pair", json!({ "pair": mine, "yes": true })).await;
+    b.until("approved", |s| s["pairs"].as_array().unwrap().iter().any(|p| p["id"] == view["id"] && p["state"] == "approved")).await;
+
+    // Off at first. It does not need sharing, and it does not come from sharing.
+    let off = b.call("direct_hello", json!({ "peer": ida, "agent": false })).await.unwrap_err();
+    assert!(off.to_string().contains("off there"), "{off}");
+    a.ok("direct_on", json!({ "peer": idb, "agents": false })).await;
+    let hi = b.ok("direct_hello", json!({ "peer": ida, "agent": false })).await;
+    assert!(Path::new(hi["home"].as_str().unwrap()).is_dir(), "{hi}");
+    assert_eq!(hi["agents"], false);
+    // Only this way round.
+    assert!(a.call("direct_hello", json!({ "peer": idb, "agent": false })).await.is_err());
+    // Agents need their own yes.
+    let no = b.call("direct_list", json!({ "peer": ida, "path": null, "agent": true })).await.unwrap_err();
+    assert!(no.to_string().contains("AI agents"), "{no}");
+
+    // A command, with its code.
+    let run = |c: &str| json!({ "peer": ida, "command": c, "folder": null, "cols": 80, "rows": 24, "agent": false });
+    let id = b.ok("direct_run", run("echo direct-works; exit 7")).await;
+    let used = |s: &Value, id: &Value| s["direct"]["uses"].as_array().unwrap().iter().find(|u| u["id"] == *id).cloned();
+    let s = b.until("the command ended", |s| used(s, &id).is_some_and(|u| !u["ended"].is_null())).await;
+    assert_eq!(used(&s, &id).unwrap()["code"], 7);
+    assert!(b.ok("job_output", json!({ "job": id })).await.to_string().contains("direct-works"));
+    for p in [&mut a, &mut b] {
+        p.logged("access", "echo direct-works").await;
+    }
+
+    // Turning it off ends what is open, at once.
+    let id = b.ok("direct_run", run("ping -n 60 127.0.0.1")).await;
+    a.until("in use", |s| s["direct"]["uses"].as_array().unwrap().iter().any(|u| u["here"] == true && u["ended"].is_null())).await;
+    let start = Instant::now();
+    a.ok("direct_off", json!({})).await;
+    let s = b.until("it ended", |s| used(s, &id).is_some_and(|u| !u["ended"].is_null())).await;
+    assert!(start.elapsed() < Duration::from_secs(8), "{:?}", start.elapsed());
+    assert!(used(&s, &id).unwrap()["why"].as_str().unwrap().contains("turned off"));
+    assert!(b.call("direct_run", run("echo hi")).await.is_err());
+
+    // Stop from both sides.
+    a.ok("direct_on", json!({ "peer": idb, "agents": true })).await;
+    b.ok("direct_list", json!({ "peer": ida, "path": null, "agent": true })).await;
+    let id = b.ok("direct_run", run("ping -n 60 127.0.0.1")).await;
+    b.ok("direct_stop", json!({ "id": id })).await;
+    a.until("nothing is open", |s| s["direct"]["uses"].as_array().unwrap().iter().all(|u| !u["ended"].is_null())).await;
+    let id = b.ok("direct_run", run("ping -n 60 127.0.0.1")).await;
+    let s = a.until("open", |s| s["direct"]["uses"].as_array().unwrap().iter().any(|u| u["ended"].is_null())).await;
+    let there = s["direct"]["uses"].as_array().unwrap().iter().find(|u| u["ended"].is_null()).unwrap()["id"].clone();
+    a.ok("direct_stop", json!({ "id": there })).await;
+    b.until("stopped there", |s| used(s, &id).is_some_and(|u| u["why"].as_str().is_some_and(|w| w.contains("Stopped")))).await;
+
+    // No longer my PC: over, also after it comes back.
+    let id = b.ok("direct_run", run("ping -n 60 127.0.0.1")).await;
+    a.ok("remove_member", json!({ "group": g, "peer": idb })).await;
+    let s = a.until("the permission is gone", |s| s["direct"]["allowed"].is_null()).await;
+    assert!(s["direct"]["allowed"].is_null());
+    b.until("it ended", |s| used(s, &id).is_none_or(|u| !u["ended"].is_null())).await;
+    assert!(b.call("direct_hello", json!({ "peer": ida, "agent": false })).await.is_err());
+    a.log_ok().await;
+    b.log_ok().await;
+}
+/// Files go both ways as they are, and nothing is replaced without a yes. Closing the window closes the terminal.
+#[tokio::test(flavor = "multi_thread")]
+async fn direct_use_files_and_terminal() {
+    let (mut a, mut b) = tokio::join!(Pc::new("Ann"), Pc::new("Ann"));
+    let g = a.ok("create_group", json!({ "name": "My PCs", "personal": true })).await["id"].clone();
+    let invite = a.ok("invite", json!({ "group": g })).await;
+    pair(&mut a, &mut b, invite).await;
+    let (ida, idb) = (a.id().await, b.id().await);
+    a.ok("direct_on", json!({ "peer": idb, "agents": false })).await;
+    let (there, here) = (a.project_dir("there"), b.project_dir("here"));
+    let big: Vec<u8> = (0..5_000_000u32).map(|i| (i.wrapping_mul(31) >> 3) as u8).collect();
+    std::fs::write(here.join("big.bin"), &big).unwrap();
+    let put = |replace: bool| json!({ "peer": ida, "path": put_away(&here.join("big.bin")), "folder": put_away(&there), "replace": replace, "agent": false });
+    assert_eq!(b.ok("direct_put", put(false)).await, true);
+    assert_eq!(std::fs::read(there.join("big.bin")).unwrap(), big);
+    std::fs::write(there.join("big.bin"), "changed there").unwrap();
+    assert_eq!(b.ok("direct_put", put(false)).await, false);
+    assert_eq!(std::fs::read(there.join("big.bin")).unwrap(), b"changed there");
+    assert_eq!(b.ok("direct_put", put(true)).await, true);
+    assert_eq!(std::fs::read(there.join("big.bin")).unwrap(), big);
+
+    let list = b.ok("direct_list", json!({ "peer": ida, "path": put_away(&there), "agent": false })).await;
+    assert_eq!((list["items"][0]["name"].clone(), list["items"][0]["size"].clone()), (json!("big.bin"), json!(5_000_000)));
+    let get = json!({ "peer": ida, "path": list["items"][0]["path"], "to": put_away(&here), "agent": false });
+    let got = b.ok("direct_get", get).await;
+    assert_eq!(got, put_away(&here.join("big (1).bin")));
+    assert_eq!(std::fs::read(here.join("big (1).bin")).unwrap(), big);
+    for (d, n) in [(&there, 1), (&here, 2)] {
+        assert_eq!(std::fs::read_dir(d).unwrap().count(), n, "no part files stay behind");
+    }
+    assert!(b.call("direct_get", json!({ "peer": ida, "path": put_away(&there), "to": null, "agent": false })).await.is_err());
+    for p in [&mut a, &mut b] {
+        p.logged("file", "big.bin").await;
+    }
+
+    // A terminal: typing works, and it ends with the window that opened it.
+    let mut window = Conn::open(&b.name).await;
+    let id = window.try_call("direct_run", json!({ "peer": ida, "command": null, "folder": put_away(&there), "cols": 80, "rows": 24, "agent": false })).await.unwrap();
+    // Windows asks the terminal where its cursor is and waits; a real window answers by itself.
+    window.try_call("job_input", json!({ "job": id, "data": "\u{1b}[1;1R" })).await.unwrap();
+    window.try_call("resize_job", json!({ "job": id, "cols": 90, "rows": 25 })).await.unwrap();
+    window.try_call("job_input", json!({ "job": id, "data": "echo typed-$(1+1)\r" })).await.unwrap();
+    let start = Instant::now();
+    while !b.ok("job_output", json!({ "job": id })).await.to_string().contains("typed-2") {
+        assert!(start.elapsed() < WAIT, "{}", b.ok("job_output", json!({ "job": id })).await);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    drop(window);
+    a.until("the terminal closed", |s| s["direct"]["uses"].as_array().unwrap().iter().all(|u| !u["ended"].is_null())).await;
+}

@@ -16,12 +16,12 @@ ps-files.workspace = true
 ps-guest = { path = "../guest" }
 async-trait.workspace = true
 tokio.workspace = true
-tracing.workspace = true
 blake3.workspace = true
 sha2 = "0.10"
 hex = { workspace = true, optional = true }
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_Vhd", "Win32_System_IO", "Win32_System_JobObjects", "Win32_System_Registry", "Win32_System_Threading"] }
+tracing.workspace = true
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_Storage_Vhd", "Win32_System_IO", "Win32_System_JobObjects", "Win32_System_Registry", "Win32_System_Threading"] }
 [dev-dependencies]
 tempfile.workspace = true
 postcard.workspace = true

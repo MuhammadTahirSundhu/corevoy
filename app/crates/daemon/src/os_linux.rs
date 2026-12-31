@@ -5,6 +5,7 @@ use std::{
     io::Write,
     os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering::SeqCst},
     time::Duration,
 };
 use tokio::net::{UnixListener, UnixStream};
@@ -116,6 +117,53 @@ pub fn local_hour_day() -> (u8, u8) {
         t
     };
     (t.tm_hour.clamp(0, 23) as u8, ((t.tm_wday + 6) % 7) as u8)
+}
+
+/// A program and all it starts: it must lead its own process group.
+pub struct Tree {
+    group: i32,
+    gone: AtomicBool,
+}
+impl Tree {
+    pub fn of(pid: u32) -> Result<Self> {
+        let group = i32::try_from(pid).ok().filter(|p| *p > 1).ok_or_else(|| PsError::Internal("the program ended at once".into()))?;
+        Ok(Self { group, gone: AtomicBool::new(false) })
+    }
+    /// It ended by itself: what it left running may stay.
+    pub fn let_go(&self) {
+        self.gone.store(true, SeqCst);
+    }
+    #[allow(unsafe_code)]
+    pub fn end(&self) {
+        if !self.gone.load(SeqCst) {
+            // SAFETY: plain numbers; the group is that of a program we started and did not wait for yet.
+            unsafe { libc::kill(-self.group, libc::SIGKILL) };
+        }
+    }
+}
+/// Its own process group, so all of it can be ended.
+pub fn quiet(c: &mut tokio::process::Command) {
+    c.process_group(0);
+}
+/// Does this program have the rights of an administrator?
+#[allow(unsafe_code)]
+pub fn is_admin() -> bool {
+    // SAFETY: no arguments, cannot fail.
+    unsafe { libc::geteuid() == 0 }
+}
+/// The folder of the desktop's own settings, or `~/Downloads`.
+pub fn downloads() -> Option<PathBuf> {
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    let config = std::env::var_os("XDG_CONFIG_HOME").map_or_else(|| home.join(".config"), PathBuf::from);
+    let text = std::fs::read_to_string(config.join("user-dirs.dirs")).unwrap_or_default();
+    let set = text.lines().find_map(|l| l.trim().strip_prefix("XDG_DOWNLOAD_DIR=\"")?.strip_suffix('"')).map(|p| match p.strip_prefix("$HOME/") {
+        Some(rest) => home.join(rest),
+        None => PathBuf::from(p),
+    });
+    Some(set.filter(|p| p.is_absolute() && *p != home).unwrap_or_else(|| home.join("Downloads")))
+}
+pub fn disks() -> Vec<String> {
+    vec![]
 }
 
 #[cfg(test)]

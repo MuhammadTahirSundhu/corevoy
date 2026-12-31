@@ -20,3 +20,5 @@ mod place;
 #[cfg(feature = "fake")]
 pub use fake::FakeSpaces;
 pub use client::{wipe, LocalSpaces};
+#[cfg(windows)]
+pub use disk::user_sid;

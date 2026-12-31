@@ -1,9 +1,12 @@
 /** A stand-in for the background program. Used by `npm run dev` and the window tests. Never part of a release. */
 import type { Event, Transport } from '../api/api';
 import type { Answer, Method, Params } from '../api/methods';
-import type { Conflict, DiskView, FileChange, FileVersion, JobView, PcMetrics, PsError, StateView } from '../api/types';
+import type { Conflict, DirectUse, DiskView, FileChange, FileVersion, JobView, PcMetrics, PsError, StateView } from '../api/types';
 import { KINDS, sized } from '../lib/model';
 import { job, log, newId, now, options, PEOPLE, room, settle, world } from './world';
+const DISKS = [
+  { letter: 'C:', name: 'Windows', total_mb: 512_000, free_mb: 214_000, here: true }, { letter: 'D:', name: 'Data', total_mb: 1_000_000, free_mb: 612_000, here: false }, { letter: 'E:', name: 'Backup', total_mb: 500_000, free_mb: 300_000, here: false },
+];
 
 type Handlers = { [M in Method]: (p: Params<M>) => Answer<M> };
 const fail = (code: 'not_allowed' | 'no_room' | 'not_found' | 'bad_input' | 'not_ready', detail: string): never => { throw { code, detail } satisfies PsError; };
@@ -29,8 +32,25 @@ export function mockTransport(q = new URLSearchParams(location.search)): Transpo
     render: 'Fra:112 Mem:4210M | Sample 64/128\r\n', model: 'Listening on 0.0.0.0:11434\r\n', command: '> npm run build\r\nbuilding for production...\r\n',
   };
   const prompt = (j: JobView) => `\u001b[32mdev@${(j.sharer_name ?? 'pc').toLowerCase().replace(/ /g, '-')}\u001b[0m:${j.spec.project ? '/work' : '~'}$ `, shell = (j: JobView) => j.spec.kind === 'command' && j.spec.interactive, typed = new Map<string, string>();
+  const directEnd = (id: string, code: number | null, why: string | null = null) => { const u = v.direct.uses.find((x) => x.id === id); if (u && u.ended === null) { Object.assign(u, { ended: now(), code, why }); push(); } };
+  const direct = (peer: string, kind: DirectUse['kind'], text: string, ended = false): string => {
+    const id = newId('d');
+    v.direct.uses.unshift({ id, peer, here: false, kind, text, agent: false, since: now(), ended: ended ? now() : null, code: null, why: null, percent: ended ? 100 : null });
+    return id;
+  };
+  const there = (peer: string) => { if (!v.pcs.find((p) => p.peer === peer)?.mine) fail('not_allowed', 'This is not one of your own PCs. Only those can be used directly'); if (o.alerts.includes('directoff')) fail('not_allowed', 'Direct use is off there'); };
+  const sent = new Set(['report.pdf']);
   /** A made-up shell: it only knows a few words. */
   const key = (id: string, data: string) => {
+    if (v.direct.uses.some((u) => u.id === id)) {
+      for (const c of data) {
+        if (c !== '\r') { typed.set(id, (typed.get(id) ?? '') + c); write(id, c); continue; }
+        const line = (typed.get(id) ?? '').trim(); typed.delete(id);
+        if (line === 'exit') { write(id, '\r\n'); return directEnd(id, 0); }
+        write(id, `\r\n${line ? `${line}: done\r\n` : ''}PS C:\\Users\\bilal> `);
+      }
+      return;
+    }
     const j = find(id);
     if (!shell(j)) return write(id, data === '\r' ? '\r\n' : data);
     for (const c of data) {
@@ -105,8 +125,9 @@ export function mockTransport(q = new URLSearchParams(location.search)): Transpo
     set_roles: (p) => { if (p.lend && v.setup.state !== 'ready') fail('not_ready', 'install the private Ubuntu first'); v.borrow = p.borrow; v.lend = p.lend; return null; },
     set_policy: (p) => { v.policy = p.policy; return null; },
     pause: (p) => { v.paused = true; v.paused_until = p.until; if (!p.finish) v.jobs = v.jobs.filter((j) => j.user === v.me); return null; }, resume: () => { v.paused = false; v.paused_until = null; return null; },
-    set_settings: (p) => { v.settings = p.settings; return null; }, check_pc: () => ({ windows_ok: true, wsl: true, virtualization: !q.has('novt'), disk_free_mb: q.has('nodisk') ? 9_000 : 214_000, ready: !q.has('novt') }),
-    install_space: () => { v.setup = { state: 'installing', step: 'Loading Ubuntu', pct: 0 }; return null; }, remove_space: () => { v.setup = { state: 'missing', wsl: true, virtualization: true, disk_ok: true }; v.lend = false; return null; },
+    set_settings: (p) => { v.settings = p.settings; return null; }, check_pc: () => ({ windows_ok: true, wsl: true, virtualization: !q.has('novt'), disk_free_mb: q.has('nodisk') ? 9_000 : 214_000, ready: !q.has('novt'), disks: DISKS.slice(0, Number(q.get('disks') ?? 1)).map((d) => (d.here && q.has('nodisk') ? { ...d, free_mb: 9_000 } : d)) }),
+    install_space_on: (p) => { if (!DISKS.some((d) => d.letter === p.disk)) fail('not_allowed', 'this disk cannot be used'); v.setup = { state: 'installing', step: 'Loading Ubuntu', pct: 0 }; return null; },
+    install_space: () => { if (v.setup.state === 'disk_away' && q.has('stillaway')) fail('not_ready', `disk ${v.setup.disk} is not here yet`); v.setup = { state: 'installing', step: 'Loading Ubuntu', pct: 0 }; return null; }, remove_space: () => { v.setup = { state: 'missing', wsl: true, virtualization: true, disk_ok: true }; v.lend = false; return null; },
     create_group: (p) => { const id = newId('g'); v.groups.push({ id, name: p.name, personal: p.personal, i_am_owner: true, valid_until: now() + 604_800, members: [{ peer: v.me, person: v.person, pc_name: v.pc_name, role: 'owner', joined: now(), removed: null }] }); return { id, recovery_code: 'K7QM 2VXD 9HTR 4WBN PC3F 8LGY' }; },
     invite: (p) => { group(p.group); return copy(invite(false)); }, cancel_invite: () => { v.invite = null; return null; },
     join: (p) => {
@@ -166,9 +187,27 @@ export function mockTransport(q = new URLSearchParams(location.search)): Transpo
     rerun_job: (p) => { const j = find(p.job); Object.assign(j, { started: null, ended: null, sharer: null, sharer_name: null, created: now() }); begin(j, null); return null; },
     job_output: (p) => output.get(p.job) ?? '', job_input: (p) => { key(p.job, p.data); return null; },
     list_audit: (p) => entries.filter((e) => (!p.kind || e.kind === p.kind) && (p.before === null || e.seq < p.before)).slice(0, p.limit), check_audit: () => (o.alerts.includes('log') ? { ok: false, entries: entries.length, first_bad: 12 } : { ok: true, entries: entries.length, first_bad: null }),
+    direct_on: (p) => { v.direct.allowed = { ...p, since: now() }; return null; },
+    direct_off: () => { v.direct.allowed = null; for (const u of v.direct.uses) if (u.here) directEnd(u.id, null, 'Stopped here'); return null; },
+    direct_hello: (p) => { there(p.peer); return { user: 'bilal', home: 'C:\\Users\\bilal', windows: true, agents: false }; },
+    direct_run: (p) => {
+      there(p.peer);
+      const id = direct(p.peer, p.command === null ? 'terminal' : 'command', p.command ?? '');
+      if (p.command === null) write(id, 'PS C:\\Users\\bilal> '); else { write(id, `${p.command}: works\r\n`); if (!p.command.startsWith('sleep')) setTimeout(() => directEnd(id, 0), 400); }
+      return id;
+    },
+    direct_list: (p) => {
+      there(p.peer);
+      if (!p.path) return { path: '', up: null, items: ['C:\\', 'D:\\'].map((path) => ({ name: path, path, folder: true, size: 0, changed: null })), more: false };
+      const root = p.path.replace(/\\$/, ''), cut = root.lastIndexOf('\\'), item = (name: string, folder: boolean, size = 0) => ({ name, path: `${root}\\${name}`, folder, size, changed: now() - 3600 });
+      return { path: p.path, up: cut < 0 ? '' : cut === 2 ? root.slice(0, 3) : root.slice(0, cut), items: [...['Desktop', 'Documents', 'Downloads', 'Pictures', 'projects'].map((n) => item(n, true)), item('notes.txt', false, 1840), item('report.pdf', false, 2_400_000), item('holiday-pictures-of-the-whole-family-in-the-north-2026.zip', false, 812_000_000)], more: false };
+    },
+    direct_get: (p) => { there(p.peer); direct(p.peer, 'get', p.path, true); return `C:\\Users\\omar\\Downloads\\${p.path.split('\\').pop()}`; },
+    direct_put: (p) => { there(p.peer); const name = p.path.split('\\').pop() ?? ''; if (sent.has(name) && !p.replace) return false; direct(p.peer, 'put', p.path, true); return true; },
+    direct_stop: (p) => { directEnd(p.id, null, 'Stopped'); return null; },
     disk_use: disk, clean_disk: () => { cleanable = 0; clear('disk_low'); return disk(); }, claude_hook: (p) => { v.claude = { ...v.claude, asked: true, hook_on: p.enable }; return null; },
   };
-  const READS = new Set<string>(['subscribe', 'get_state', 'resize_job', 'job_input', 'job_output', 'list_audit', 'check_audit', 'disk_use', 'list_changes', 'list_conflicts', 'list_versions', 'check_pc', 'make_report', 'restore_version']);
+  const READS = new Set<string>(['subscribe', 'get_state', 'resize_job', 'job_input', 'job_output', 'list_audit', 'check_audit', 'disk_use', 'list_changes', 'list_conflicts', 'list_versions', 'check_pc', 'direct_hello', 'direct_list', 'make_report', 'restore_version']);
 
   Object.assign(window, {
     __calls: calls,
@@ -200,6 +239,6 @@ export function mockTransport(q = new URLSearchParams(location.search)): Transpo
       if (!q.has('still')) { setInterval(measure, 1000); setInterval(step, 1000); } else setInterval(() => { if (up) send({ event: 'metrics', data: { pcs: [] } }); }, 1000);
     },
     async onLink(on) { link = on; const l = q.get('link'); if (l) setTimeout(() => on(l), 60); },
-    pickFolder: async () => 'C:\\Work\\new-project', openInstalledApps: async () => { calls.push({ method: 'openInstalledApps', params: null }); },
+    pickFile: async () => 'C:\\Work\\report.pdf', pickFolder: async () => 'C:\\Work\\new-project', openInstalledApps: async () => { calls.push({ method: 'openInstalledApps', params: null }); },
   };
 }

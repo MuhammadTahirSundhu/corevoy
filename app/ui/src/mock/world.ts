@@ -91,7 +91,7 @@ export function world(o: Options): StateView {
     // `alerts=far`: one PC is reached through a relay.
     const link = peer === me || away ? null : peer === 'sana' && o.alerts.includes('far') ? { relay: true, near: false, delay_ms: 48, mbit: 21 } : { relay: false, near: true, delay_ms: peer === 'bilal' ? 4 : 7, mbit: peer === 'bilal' ? 412 : null };
     return {
-      peer, name: PEOPLE[peer]?.[1] ?? '', person: PEOPLE[peer]?.[0] ?? '', mine: peer === me, agreed: peer === me || !o.bare, online: !away, link, why_off: off ? 'gone' : away ? (o.alerts.includes('far') ? 'off_there' : 'only_here') : null, last_seen: off ? t - 300 : peer === 'hana' && me === 'omar' ? t - DAY : t, facts: FACTS[peer] ?? FACTS['omar']!,
+      peer, name: PEOPLE[peer]?.[1] ?? '', person: PEOPLE[peer]?.[0] ?? '', mine: peer === me || (peer === 'bilal' && (o.alerts.includes('own') || o.alerts.includes('used'))), agreed: peer === me || !o.bare, online: !away, link, why_off: off ? 'gone' : away ? (o.alerts.includes('far') ? 'off_there' : 'only_here') : null, last_seen: off ? t - 300 : peer === 'hana' && me === 'omar' ? t - DAY : t, facts: FACTS[peer] ?? FACTS['omar']!,
       offer: { sharing: share && !off, why_not: share && !off ? null : off ? 'Off' : 'Shares nothing now', limit: share ? limit : NONE, free: share && !off ? limit : NONE, internet: true }, jobs: [],
     };
   });
@@ -99,8 +99,16 @@ export function world(o: Options): StateView {
   const bilal = pcs.find((p) => p.peer === 'bilal');
   if (bilal?.online && o.mode !== 'none' && !o.bare) bilal.jobs.push({ id: 'x1', user: me === 'omar' ? 'sana' : 'omar', person: me === 'omar' ? 'Sana' : 'Omar', name: '', kind: 'tests', power: KINDS.tests.need, state: run, started: t - 500, ram_used_mib: 3600, cpu_secs: 800 });
   const v: StateView = {
+    direct: o.alerts.includes('used') ? {
+      allowed: { peer: 'bilal', agents: false, since: t - 86400 },
+      uses: [
+        { id: 'd1', peer: 'bilal', here: true, kind: 'terminal', text: '', agent: false, since: t - 720, ended: null, code: null, why: null, percent: null },
+        { id: 'd2', peer: 'bilal', here: true, kind: 'command', text: 'npm run build', agent: false, since: t - 40, ended: null, code: null, why: null, percent: null },
+        { id: 'd3', peer: 'bilal', here: true, kind: 'get', text: 'C:\\Users\\omar\\Documents\\report.pdf', agent: false, since: t - 64, ended: t - 60, code: null, why: null, percent: 100 },
+      ],
+    } : { allowed: null, uses: [] },
     me, person: PEOPLE[me]?.[0] ?? '', pc_name: PEOPLE[me]?.[1] ?? '', version: '0.1.0', borrow: !fresh && (o.mode === 'borrow' || o.mode === 'both' || o.mode === 'alone'), lend: !fresh && me === 'sana', paused_until: null, paused: false,
-    setup: me === 'sana' && !o.alerts.includes('setup') ? { state: 'ready', space_version: '1' } : { state: 'missing', wsl: true, virtualization: true, disk_ok: true },
+    setup: o.alerts.includes('away') ? { state: 'disk_away', disk: 'D:' } : me === 'sana' && !o.alerts.includes('setup') ? { state: 'ready', space_version: '1' } : { state: 'missing', wsl: true, virtualization: true, disk_ok: true },
     settings: { start_with_windows: true, notices: true, auto_update: true, theme: o.theme, audit_days: 90, relay: { kind: o.alerts.includes('far') ? 'public' : 'off' }, agents: true },
     policy: { enabled: me === 'sana', mode: 'automatic', max: LIMIT[me] ?? NONE, gpu_pct: 90, reserve_ram_mib: me === 'sana' ? 4096 : 3072, internet: true, stay_awake: true, only_plugged_in: true, hours: Array<boolean>(24).fill(true), min_disk_free_mb: 20_000, weights: [], no_internet: [] },
     groups, passes: me === 'sana' && !alone ? [{ pass: { id: 'pass1', group: 'g1', giver: 'omar', guest: 'zain', guest_name: 'Zain', sharer: 'sana', limit: { threads: 2, ram_mib: 2048, vram_mib: 0, disk_mib: 5120 }, not_before: t - DAY, expires: t + 3 * DAY }, giver: 'Omar', sharer_name: 'Office PC', cancelled: false, used: { ...NONE, threads: 2, ram_mib: 1433 } }] : [],

@@ -17,6 +17,8 @@ export interface Transport {
   onLink(on: (link: string) => void): Promise<void>;
   /** null: the person closed the folder window. */
   pickFolder(): Promise<string | null>;
+  /** null: the person closed the file window. */
+  pickFile(): Promise<string | null>;
   /** Opens the list of installed apps of the system. */
   openInstalledApps(): Promise<void>;
 }

@@ -23,7 +23,7 @@ pub const DAY: u64 = 86_400;
 pub const KEEP_AFTER_REMOVAL: u64 = 7 * DAY;
 /// A space that nobody used for so long is deleted.
 const UNUSED_SPACE: u64 = 30 * DAY;
-const TAIL: usize = 64 * 1024;
+pub const TAIL: usize = 64 * 1024;
 const KEEP_JOBS: usize = 100;
 
 pub struct State {
@@ -70,6 +70,8 @@ pub struct State {
     pub interest_until: Time,
     /// Somebody fetches finished results: our Ubuntu stays open for it, even when lending is off.
     pub results_until: Time,
+    /// Direct use of this PC and by this PC: open, or just ended.
+    pub direct: BTreeMap<JobId, crate::direct::Session>,
     last: (u64, String),
 }
 
@@ -198,6 +200,7 @@ impl State {
             reviews: load(&store, "review", JobId)?,
             invite: None,
             pairs: BTreeMap::new(),
+            direct: BTreeMap::new(),
             setup: SetupView::Unknown,
             spaces_ready: false,
             book: Reservations::new(),
@@ -575,6 +578,7 @@ impl State {
             self.meta.agreed.retain(|p| known.contains(p));
             self.save_meta()?;
         }
+        self.direct_enforce()?;
         let mut stopped = vec![];
         for (id, s) in self.shared.iter().filter(|(_, s)| !s.state.ended()) {
             let why = match self.gate(&s.user, Need::Power) {
@@ -677,7 +681,8 @@ impl State {
     }
 
     // ---- log
-    /// Never put secrets, file contents, output, commands or what was said to an AI in here.
+    /// Never put secrets, file contents, output or what was said to an AI in here. Commands of jobs do not
+    /// belong here either. The one exception is direct use: there the owner wants to see every command.
     #[allow(clippy::too_many_arguments)]
     pub fn log(&mut self, kind: Kind, who: &str, who_peer: Option<&PeerId>, what: &str, detail: &str, ok: bool, job: Option<&JobId>) -> Result<()> {
         let ram = (self.metrics.ram_used_mib * 100).checked_div(self.facts.ram_mib).unwrap_or(0).min(100) as u8;
@@ -848,6 +853,7 @@ impl State {
                 j.live.tail = last_text(&j.live.tail, TAIL).to_string();
             }
         }
+        self.direct_output(id, &text);
         self.send_all("output", &OutputEvent { job: id.clone(), data: text, err });
         !self.clients.values().any(|c| c.subscribed && c.slow())
     }
@@ -855,6 +861,9 @@ impl State {
         self.clients.values().filter(|c| c.subscribed && c.slow()).for_each(|c| c.kill.cancel());
     }
     pub fn output_text(&self, id: &JobId) -> Result<String> {
+        if let Some(t) = self.direct_text(id) {
+            return Ok(t);
+        }
         let j = self.jobs.get(id).ok_or_else(|| PsError::NotFound("This job does not exist".into()))?;
         if !j.live.tail.is_empty() {
             return Ok(last_text(&j.live.tail, TAIL).to_string());

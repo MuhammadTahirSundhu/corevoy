@@ -1,6 +1,6 @@
 import { SPACE, SYSTEM } from '../lib/system';
 import type { Alert, StateView } from '../api/types';
-import { alertKey } from '../lib/model';
+import { alertKey, pcOf } from '../lib/model';
 import { disk } from '../lib/units';
 import { clock } from '../lib/time';
 import { open, remember, useApp, useUi, type Dialog } from './app';
@@ -36,6 +36,9 @@ export const firstStart = (v: StateView) => !remember().setupDone && !v.groups.l
 /** Everything that waits for the person, the most pressing first. */
 export function useTodo(): Todo[] {
   const v = useApp((s) => s), away = useUi((u) => u.away), dialog = useUi((u) => u.dialog), list: Todo[] = [];
+  // Always visible while another PC uses this one, and it cannot be put away.
+  const user = v.direct.uses.find((u) => u.here && u.ended === null);
+  if (user && dialog?.d !== 'directNow') list.push({ key: 'direct', icon: 'live', text: `${pcOf(v, user.peer)?.name ?? 'Another PC'} uses this PC now`, button: 'Look', tip: 'Shows what it does here. You can stop it.', run: () => open({ d: 'directNow' }) });
   if ((firstStart(v) || remember().setup) && dialog?.d !== 'setup') list.push({ key: 'setup', icon: 'gear', text: 'The setup is not finished', button: 'Continue', tip: 'Goes on where you stopped.', run: () => open({ d: 'setup' }) });
   const alerts = v.alerts.filter((a) => !away.includes(alertKey(a))).sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
   for (const a of alerts) {

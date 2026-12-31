@@ -44,8 +44,18 @@ pub fn status(s: &StateView) -> String {
         .map(|j| format!("{} uses {}", clean(&j.person), power(&j.power))).collect(), "nobody now");
     let mut t = format!("{} ({})\nYour PC gives power:  {share}\nWho uses this PC:     {giving}\nYou use other PCs:    {using}\nOther PCs connected:  {on} of {}",
         clean(&s.pc_name), clean(&s.person), s.pcs.iter().filter(|p| p.peer != s.me).count());
+    if let Some(a) = &s.direct.allowed {
+        let name = s.pcs.iter().find(|p| p.peer == a.peer).map_or("another PC".into(), |p| clean(&p.name));
+        let n = s.direct.uses.iter().filter(|u| u.here && u.ended.is_none()).count();
+        t += &format!("\nUse of this whole PC:  allowed for {name}{}, {}", if a.agents { " and its AI agents" } else { "" }, if n > 0 { "in use now" } else { "not in use now" });
+    }
     if s.conflicts > 0 { t += &format!("\nFiles changed on both PCs: {}", s.conflicts); }
-    if !matches!(s.setup, SetupView::Ready { .. }) && s.lend { t += "\nThe closed space for sharing is not ready; open the Corevoy window."; }
+    match &s.setup {
+        SetupView::DiskAway { disk } if s.lend => t += &format!("\nDisk {} with the private Ubuntu is not here. Connect or unlock it. Nothing is deleted.", clean(disk)),
+        SetupView::Ready { .. } => {}
+        _ if s.lend => t += "\nThe closed space for sharing is not ready; open the Corevoy window.",
+        _ => {}
+    }
     t
 }
 pub fn pcs(s: &StateView, live: &MetricsEvent) -> String {

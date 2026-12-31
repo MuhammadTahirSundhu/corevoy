@@ -451,6 +451,7 @@ impl State {
     }
     /// The program that waited for these jobs is gone. What ended already still brings its files.
     pub fn client_gone(&mut self, client: u64) -> Result<()> {
+        self.direct_client_gone(client);
         let mine: Vec<JobId> =
             self.jobs.iter().filter(|(_, j)| j.live.client == Some(client) && !matches!(j.phase, Phase::Returning | Phase::Ended)).map(|(k, _)| k.clone()).collect();
         mine.iter().try_for_each(|id| self.stop_job(id))
@@ -617,6 +618,9 @@ impl State {
         self.new_job(n)
     }
     pub fn job_input(&self, id: &JobId, f: StreamFrame) -> Result<()> {
+        if let Some(tx) = self.direct_input(id) {
+            return tx?.try_send(f).map_err(|_| PsError::NoRoom("The other PC does not read what you type".into()));
+        }
         let j = self.jobs.get(id).ok_or_else(|| PsError::NotFound("This job does not exist".into()))?;
         let tx = j.live.input.as_ref().ok_or_else(|| PsError::NotReady("The job is not connected now".into()))?;
         tx.try_send(f).map_err(|_| PsError::NoRoom("The job does not read its input".into()))

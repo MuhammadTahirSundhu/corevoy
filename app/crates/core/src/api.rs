@@ -21,6 +21,8 @@ pub enum Request {
     SetSettings { settings: Settings },
     /// Setup. -> SetupCheck / progress comes in StateView.setup.
     CheckPc, InstallSpace, RemoveSpace,
+    /// InstallSpace on this disk ("D:"). Counts only while there is no space yet: it is never moved later.
+    InstallSpaceOn { disk: String },
     // groups
     CreateGroup { name: String, personal: bool }, // -> GroupCreated
     /// -> InviteView. 6 digits work in the same network; `link` works everywhere.
@@ -69,6 +71,50 @@ pub enum Request {
     ClaudeHook { enable: bool, project: Option<ProjectId> },
     /// May coding agents use Corevoy? Cheap: open agents ask every few seconds. -> bool
     AgentsOn,
+    // direct use: this PC and one other PC of the same person, without a space and without limits
+    /// That PC may use all of this one. One PC at a time; `agents` = AI agents there may do it too.
+    DirectOn { peer: PeerId, agents: bool }, DirectOff,
+    /// May this PC use that one directly? -> DirectHello
+    DirectHello { peer: PeerId, #[serde(default)] agent: bool },
+    /// Opens a terminal, or runs one command, on that PC. Ends with this connection. -> JobId, good for JobOutput, JobInput and ResizeJob
+    DirectRun { peer: PeerId, #[serde(default)] command: Option<String>, #[serde(default)] folder: Option<String>, cols: u16, rows: u16, #[serde(default)] agent: bool },
+    /// Empty path = the disks. -> DirectFolder
+    DirectList { peer: PeerId, path: Option<String>, #[serde(default)] agent: bool },
+    /// `to` = folder here, None = Downloads. Never replaces a file. -> String, the path of the new file
+    DirectGet { peer: PeerId, path: String, #[serde(default)] to: Option<String>, #[serde(default)] agent: bool },
+    /// -> bool. false: a file with this name is there and `replace` was not set. Nothing was changed.
+    DirectPut { peer: PeerId, path: String, folder: String, #[serde(default)] replace: bool, #[serde(default)] agent: bool },
+    /// Ends one direct use, on either of the two PCs.
+    DirectStop { id: JobId },
+}
+/// What the other PC says when it may be used directly.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DirectHello { /** The account that commands run as. */ pub user: String, pub home: String, pub windows: bool, /** AI agents may use it too. */ pub agents: bool }
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DirectFolder { /** Empty: the disks. */ pub path: String, /** One step up. None at the top. */ pub up: Option<String>, pub items: Vec<DirectItem>, /** Not all fit. */ pub more: bool }
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DirectItem { pub name: String, /** The whole path. */ pub path: String, pub folder: bool, pub size: u64, pub changed: Option<Time> }
+/// Direct use of this PC and by this PC.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DirectView { /** The PC that may use all of this one. */ pub allowed: Option<DirectAllowed>, /** Open ones, and what ended in the last minutes. */ pub uses: Vec<DirectUse> }
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DirectAllowed { pub peer: PeerId, pub agents: bool, pub since: Time }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum DirectKind { Terminal, Command, /** A file goes from the used PC to the other one. */ Get, /** A file comes to the used PC. */ Put }
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DirectUse {
+    pub id: JobId, /** The other PC. */ pub peer: PeerId, /** true: the other PC uses this one. */ pub here: bool, pub kind: DirectKind,
+    /** The command or the file. */ pub text: String, pub agent: bool, pub since: Time, pub ended: Option<Time>,
+    /** Exit code of a command, if it ended by itself. */ pub code: Option<i32>, /** Why it ended early. */ pub why: Option<String>,
+    /** Of a file, 0 to 100. */ pub percent: Option<u8>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -100,6 +146,7 @@ pub struct StateView {
     #[serde(default)] pub agents: Vec<AgentView>,
     /// Work between this PC and others in this week.
     #[serde(default)] pub week: Vec<WeekUse>,
+    #[serde(default)] pub direct: DirectView,
 }
 /// Counted by this PC when a job ends. A stopped job adds only its processor time.
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
@@ -186,10 +233,13 @@ pub struct FileVersion { pub id: String, pub path: String, pub at: Time, pub siz
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case", tag = "state")]
 #[ts(export)]
-pub enum SetupView { Unknown, Missing { wsl: bool, virtualization: bool, disk_ok: bool }, Installing { step: String, pct: u8 }, Ready { space_version: String }, NeedsRestart, Failed { message: String } }
+pub enum SetupView { Unknown, Missing { wsl: bool, virtualization: bool, disk_ok: bool }, Installing { step: String, pct: u8 }, Ready { space_version: String }, NeedsRestart, Failed { message: String }, /** The disk with the space is not connected. Nothing is lost. */ DiskAway { disk: String } }
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[ts(export)]
-pub struct SetupCheck { pub windows_ok: bool, pub wsl: bool, pub virtualization: bool, pub disk_free_mb: u64, pub ready: bool }
+pub struct SetupCheck { pub windows_ok: bool, pub wsl: bool, pub virtualization: bool, pub disk_free_mb: u64, pub ready: bool, /** Built-in disks that can hold the space, most room first. Empty: no choice on this system. */ #[serde(default)] pub disks: Vec<DiskChoice> }
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DiskChoice { /** "D:" */ pub letter: String, pub name: String, pub total_mb: u64, pub free_mb: u64, /** The app itself is on this disk. */ pub here: bool }
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case", tag = "kind")]
 #[ts(export)]

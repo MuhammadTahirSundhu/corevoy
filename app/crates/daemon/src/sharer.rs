@@ -26,6 +26,13 @@ pub struct Handler(pub Arc<App>);
 impl PeerHandler for Handler {
     async fn handle(&self, from: PeerId, req: PeerRequest, mut io: PeerIo) {
         let name = name_of(&req);
+        // Has its own check: a space, limits and sharing play no part.
+        if let PeerRequest::Direct { agent, ask } = req {
+            if let Err(e) = crate::direct::serve(&self.0, &from, agent, ask, io).await {
+                tracing::debug!("request {name} ended: {e}");
+            }
+            return;
+        }
         let r = match need_of(&req) {
             Some(need) => match self.0.gate(&from, need).await {
                 Ok(a) => handle(&self.0, &from, a, req, &mut io).await,
@@ -94,6 +101,7 @@ fn name_of(r: &PeerRequest) -> &'static str {
         Time => "Time",
         Addrs => "Addrs",
         Waiting { .. } => "Waiting",
+        Direct { .. } => "Direct",
     }
 }
 /// `None` only for Time, which gives nothing away, and for Hello: it may bring the fresh roster that access needs, see `hello`.
@@ -102,7 +110,8 @@ fn name_of(r: &PeerRequest) -> &'static str {
 fn need_of(r: &PeerRequest) -> Option<Need> {
     use PeerRequest::*;
     Some(match r {
-        Hello { .. } | Time => return None,
+        // Direct has its own check, see `handle`.
+        Hello { .. } | Time | Direct { .. } => return None,
         Reserve { .. } => Need::NewWork,
         Missing { .. } | PutBlobs { .. } | PutParts { .. } | PlaceProject { .. } | Start { .. } | Attach { .. } | Tunnel { .. } => Need::Power,
         Watch | Release { .. } | Stop { .. } | JobStatus { .. } | GetBlobs { .. } | GetParts { .. } | ResultManifest { .. } | Forget { .. } | AuditSince { .. } | Leave { .. } | Addrs | Waiting { .. } => {
@@ -217,7 +226,7 @@ async fn handle(app: &Arc<App>, from: &PeerId, access: Access, req: PeerRequest,
     let me = from.clone();
     let ok = Next::Reply(PeerReply::Ok);
     Ok(match req {
-        Q::Hello { .. } | Q::Time => return Err(PsError::BadInput("wrong request".into())),
+        Q::Hello { .. } | Q::Time | Q::Direct { .. } => return Err(PsError::BadInput("wrong request".into())),
         Q::Watch => Next::Watch,
         Q::Reserve { spec } => Next::Reply(PeerReply::Reserved { until: reserve(app, from, access, spec).await? }),
         Q::Release { job } => {

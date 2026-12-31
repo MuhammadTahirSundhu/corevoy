@@ -54,6 +54,7 @@ export const TIPS = {
   passInfo: 'A guest uses a part of what a member may use. See or cancel it.',
   removed: 'Who was removed in the last 7 days. You can bring them back.',
   groups: 'Shows all your groups. You can make one or join one.',
+  lookAgain: 'Looks for the disk again. Nothing is installed or deleted.',
   where: 'Where the jobs of others run on this PC.',
   hours: 'The hours in which others may use this PC.',
   fair: 'Give one person more or less than the others.',

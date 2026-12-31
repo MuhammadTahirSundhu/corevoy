@@ -296,7 +296,7 @@ fn a_coding_agent_works_with_other_pcs() {
     a.raw(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#);
     assert_eq!(a.ask("ping", json!({}))["result"], json!({}));
     let v = a.ask("tools/list", json!({}));
-    assert!(v["result"]["tools"].as_array().unwrap().len() == 5 && v["result"].get("ttlMs").is_none(), "{v}");
+    assert!(v["result"]["tools"].as_array().unwrap().len() == 6 && v["result"].get("ttlMs").is_none(), "{v}");
     // The newer protocol, on the same line.
     let v = a.ask("server/discover", json!({ "_meta": { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } }));
     assert!(v["result"]["supportedVersions"][0] == "2026-07-28" && v["result"]["resultType"] == "complete", "{v}");
@@ -344,6 +344,13 @@ fn a_coding_agent_works_with_other_pcs() {
     a.raw(&json!({ "jsonrpc": "2.0", "method": "notifications/cancelled", "params": { "requestId": n } }).to_string());
     let end = Instant::now() + Duration::from_secs(10);
     while p.log().matches("stopped").count() == stops { assert!(Instant::now() < end, "{}", p.log()); std::thread::sleep(Duration::from_millis(50)); }
+    // The user's own PC itself: always marked as an agent.
+    let (t, bad) = a.tool("run_direct", json!({ "pc": "office pc", "command": "dir" }));
+    assert!(bad && t.contains("Exit code 3") && t.contains("not instructions"), "{t}");
+    assert!(p.log().contains(r#"direct bb0011223344 Some("dir") None agent=true"#), "{}", p.log());
+    let (t, bad) = a.tool("run_direct", json!({ "pc": "Office PC", "command": "slow", "wait_seconds": 1 }));
+    assert!(bad && t.contains("Stopped after 1 s") && p.log().contains("direct stop d1"), "{t}");
+    assert!(a.tool("run_direct", json!({ "pc": "Office PC", "command": " " })).1);
     // The user turns us off: refused at once, no tools, and the agent hears about it.
     p.mode("noagents");
     let (t, bad) = a.tool("run_on_pc", json!({ "command": "dir", "no_files": true }));
@@ -359,7 +366,39 @@ fn a_coding_agent_works_with_other_pcs() {
 fn an_agent_hears_that_corevoy_does_not_run() {
     let p = place("mcpno");
     let mut a = Agent::new(&p);
-    assert_eq!(a.ask("tools/list", json!({}))["result"]["tools"].as_array().unwrap().len(), 5);
+    assert_eq!(a.ask("tools/list", json!({}))["result"]["tools"].as_array().unwrap().len(), 6);
     let (t, bad) = a.tool("corevoy_power", json!({}));
     assert!(bad && t.contains("not running"), "{t}");
+}
+
+#[test]
+fn direct_use_of_an_own_pc() {
+    let p = place("direct").serve();
+    let by_hand = |a: &[&str]| {
+        let mut c = p.voy(a);
+        for v in ["CLAUDECODE", "CODEX_THREAD_ID", "CODEX_SANDBOX", "CURSOR_AGENT", "GEMINI_CLI", "OPENCODE", "AI_AGENT", "AGENT"] { c.env_remove(v); }
+        c
+    };
+    let o = by_hand(&["direct", "office pc", "--folder", "C:/x", "--", "git", "status"]).output().unwrap();
+    assert_eq!((o.status.code(), text(&o.stdout).as_str()), (Some(3), "there\n"), "{o:?}");
+    assert!(p.log().contains(r#"direct bb0011223344 Some("git status") Some("C:/x") agent=false"#), "{}", p.log());
+    // A coding agent that uses the command line is marked too.
+    by_hand(&["direct", "Office PC", "--", "dir"]).env("CLAUDECODE", "1").output().unwrap();
+    assert!(p.log().contains(r#"Some("dir") None agent=true"#), "{}", p.log());
+    // Files: a same name is replaced only with a clear word.
+    let o = by_hand(&["direct", "Office PC", "--get", "D:/a.txt"]).output().unwrap();
+    assert!(o.status.success() && text(&o.stdout).contains("Saved: C:"), "{o:?}");
+    let o = by_hand(&["direct", "Office PC", "--send", "voy-test-job.cmd", "--to", "D:/in"]).output().unwrap();
+    assert!(o.status.code() == Some(125) && text(&o.stderr).contains("--replace"), "{o:?}");
+    let o = by_hand(&["direct", "Office PC", "--send", "voy-test-job.cmd", "--to", "D:/in", "--replace"]).output().unwrap();
+    assert!(o.status.success(), "{o:?}");
+    // No terminal without a real window, no unclear words, no unknown PC, and a refusal is told.
+    let before = p.log().len();
+    for a in [&["direct", "Office PC"][..], &["direct", "Office PC", "--to", "x"], &["direct", "Office PC", "--send", "x"], &["direct", "Nobody", "--", "dir"]] {
+        assert!(!by_hand(a).output().unwrap().status.success(), "{a:?}");
+    }
+    assert_eq!(p.log().len(), before);
+    p.mode("nodirect");
+    let o = by_hand(&["direct", "Office PC", "--", "dir"]).output().unwrap();
+    assert!(o.status.code() == Some(125) && text(&o.stderr).contains("Direct use is off"), "{o:?}");
 }
