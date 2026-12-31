@@ -262,8 +262,10 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let (mut p, _r) = terminal(d.path(), (100, 30)).unwrap();
         p.input.send(StreamFrame::Resize { cols: 90, rows: 25 }).await.unwrap();
-        // Windows asks the terminal where its cursor is and waits for the answer.
-        p.input.send(StreamFrame::In(b"\x1b[1;1R".to_vec())).await.unwrap();
+        // Windows asks the terminal where its cursor is and waits for the answer. A Linux shell does not ask and would take it as typing.
+        if cfg!(windows) {
+            p.input.send(StreamFrame::In(b"\x1b[1;1R".to_vec())).await.unwrap();
+        }
         p.input.send(StreamFrame::In(b"echo ty''ped; exit 5\r".to_vec())).await.unwrap();
         let (out, _, code) = all(&mut p).await;
         assert!(out.contains("typed"), "{out}");
